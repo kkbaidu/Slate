@@ -56,7 +56,7 @@ Point-in-time recovery comes with hosting and has not been tried. On a hosted se
 
 In order of importance, before real customers:
 
-1. **A script can fill a shop's diary.** Holds are limited to 60 a minute and three per phone number, but phone numbers are not checked, so invented numbers can book every free time in minutes and use up the day's 200 texts. Choices: a code by text before confirming (costs a text each), a bot check such as Cloudflare Turnstile (a new outside service), or deposits.
+1. **Phone numbers are not checked.** Since these results, a shop takes at most 20 new online bookings an hour and 60 a day, so a script can no longer fill the diary in minutes. It can still book 60 false times in a day, and using up the limit stops real customers booking online until it passes. A code by text, a bot check (such as Cloudflare Turnstile) or deposits would close this.
 2. **Sign-in limits are shared by everyone.** With no trusted proxy, one stranger's wrong guesses can block all sign-ins for a short while. Name the proxy's address header when hosting is chosen.
 3. **No limit on reading** (shop page, times) or on asking Paystack about one's own payment. A per-address limit belongs at the host.
 4. Scripts are not restricted by the content security policy, and HTTPS-only is not set; both belong with hosting.

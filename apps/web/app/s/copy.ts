@@ -18,6 +18,7 @@ export const copy = {
   taken: 'That time was just taken. Pick another.', expired: 'Your hold ran out. Pick the time again.',
   tooMany: 'This number already has three bookings here. Cancel one first, or call the shop.',
   busy: 'Too many people are booking right now. Try again in a minute.',
+  shopFull: 'This shop cannot take more online bookings for now. Try again later, or call the shop.',
   offline: 'The shop cannot be reached. Check your connection and try again.',
   booked: 'You’re booked', yours: 'Your booking', cancelled: 'Booking cancelled', lapsed: 'This hold ran out',
   keepLink: 'Copy your link: it is the only way to move or cancel.',
