@@ -127,3 +127,5 @@ rehearsed on this machine with:
 ```bash
 pnpm hosted:check
 ```
+
+Showing it to a shop, with a month of made-up bookings (`pnpm showcase`): [docs/demo.md](docs/demo.md).
