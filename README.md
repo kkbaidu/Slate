@@ -2,8 +2,8 @@
 
 Booking and scheduling for salons and barbershops in Ghana. **Phase 5, hardening:** online booking,
 the shop day, deposits, text reminders and the owner's view, then load, accessibility, speed and restore
-checks ([results, including what is still open](docs/phase5-results.md)). Deposits and texts have only
-run against stand-ins: no Paystack or SMS account has been connected yet.
+checks ([results, including what is still open](docs/phase5-results.md)). A test-mode Paystack deposit
+and refund have worked, and a real text has arrived.
 
 - Plan: [docs/01-booking-planning-and-architecture.md](docs/01-booking-planning-and-architecture.md)
 - Approved mock-ups: [docs/mockups/](docs/mockups/)

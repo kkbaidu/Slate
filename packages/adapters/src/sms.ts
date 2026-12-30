@@ -1,4 +1,4 @@
-/** Sending one text. Arkesel's shape comes from its blog, not its API reference: check it with a real account. */
+/** Sending one text. The request follows Arkesel's blog; sending works with a real account, refusals are untested. */
 export interface Sms {
   /** `refused` means it certainly did not go, so trying again is safe. Anything thrown means nobody knows. */
   send(to: string, text: string): Promise<{ ok: true; ref?: string } | { ok: false; refused: true }>;

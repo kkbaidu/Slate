@@ -26,7 +26,12 @@ function localNotesKey() {
 /** Real texts only when a key is in the environment. Otherwise they are written to .pg/sms.log. */
 function localSms(): Sms {
   const { ARKESEL_API_KEY, SMS_SENDER } = process.env;
-  if (ARKESEL_API_KEY && SMS_SENDER) return arkesel(ARKESEL_API_KEY, SMS_SENDER);
+  if (ARKESEL_API_KEY && SMS_SENDER) {
+    console.log(`Texts: REAL, sent through Arkesel as "${SMS_SENDER}".`);
+    return arkesel(ARKESEL_API_KEY, SMS_SENDER);
+  }
+  const missing = [!ARKESEL_API_KEY && 'ARKESEL_API_KEY', !SMS_SENDER && 'SMS_SENDER'].filter(Boolean).join(' and ');
+  console.log(`Texts: NOT sent, only written to .pg/sms.log (${missing} not set).`);
   return {
     async send(to, text) {
       appendFileSync(`${root}.pg/sms.log`, `${new Date().toISOString()} ${to} ${text}\n`, { mode: 0o600 });
