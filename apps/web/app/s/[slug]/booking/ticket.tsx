@@ -63,8 +63,26 @@ export function Ticket({ shop, fresh }: { shop: ShopData; fresh: boolean }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  async function refresh(say = false) {
+    // Asking for the booking also asks Paystack.
+    const res = await api<{ booking: Booking }>(`${base}/booking`, { token });
+    if (res.status === 200) {
+      setBooking(res.data.booking);
+      if (say && res.data.booking.status === 'awaiting_deposit') show({ message: copy.notYet });
+    }
+  }
+  async function retry() {
+    const res = await api<{ booking: Booking }>(`${base}/pay`, { token });
+    if (res.status === 200) setBooking(res.data.booking);
+    if (res.status !== 200 || !res.data.booking.deposit?.url) show({ message: copy.payDown });
+  }
+
+  const waiting = booking?.status === 'awaiting_deposit';
+  const deposit = booking?.deposit;
+  const money = deposit ? formatCedis(deposit.amount) : '';
   const heading = !booking ? copy.yours : booking.status === 'cancelled' ? copy.cancelled : booking.status === 'expired' ? copy.lapsed
-    : fresh && booking.status === 'confirmed' ? copy.booked : copy.yours;
+    : waiting ? copy.depositHeading : fresh && booking.status === 'confirmed' ? copy.booked : copy.yours;
+  const inTime = booking ? booking.start - Date.now() >= booking.noticeHours * 3_600_000 : false;
   const over = booking && (booking.status === 'cancelled' || booking.status === 'expired');
 
   return (
@@ -87,12 +105,41 @@ export function Ticket({ shop, fresh }: { shop: ShopData; fresh: boolean }) {
               <div><dt>{copy.with}</dt><dd>{booking.person.name}</dd></div>
               <div><dt>{copy.forWhom}</dt><dd>{booking.name}</dd></div>
               <div><dt>{copy.total}</dt><dd className="num">{formatCedis(booking.price)}</dd></div>
-              <div><dt>Pay</dt><dd>At the shop</dd></div>
+              <div><dt>Pay</dt><dd className="num">{deposit && waiting ? copy.nowThenShop(money, formatCedis(booking.price - deposit.amount))
+                : deposit?.status === 'paid' && !over ? copy.restAtShop(formatCedis(booking.price - deposit.amount)) : copy.atShop}</dd></div>
             </dl>
           </div>
+          {deposit?.status === 'paid' && <p className="chip" data-part>{booking.status === 'cancelled' ? copy.depositKept(money) : copy.paidDeposit(money)}</p>}
+          {deposit && deposit.status !== 'paid' && deposit.status !== 'pending' && (
+            <p className="text-center" data-part>{(deposit.status === 'refunded' ? copy.refunded : deposit.status === 'refunding' ? copy.refunding : copy.refundDue)(money)}</p>
+          )}
+          {waiting && deposit && (
+            <section className="grid w-full justify-items-center gap-3 text-center" data-part>
+              {deposit.method === 'paystack' ? (
+                <>
+                  {deposit.url ? <a className="btn btn-primary btn-block" href={deposit.url}>{copy.payDeposit(money)}</a>
+                    : <Button variant="primary" block onClick={() => void retry()}>{copy.tryAgain}</Button>}
+                </>
+              ) : (
+                <>
+                  <p>{copy.momoSteps(money)}</p>
+                  <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-left">
+                    <dt className="muted">{copy.momoTo}</dt><dd className="num font-bold">{deposit.momoNumber}{deposit.momoName ? ` (${deposit.momoName})` : ''}</dd>
+                    <dt className="muted">{copy.momoRef}</dt><dd className="num text-xl font-bold">{deposit.reference}</dd>
+                  </dl>
+                </>
+              )}
+              {booking.holdUntil && <p className="muted text-sm">{copy.heldUntil(inShop(shop, booking.holdUntil, { hour: '2-digit', minute: '2-digit' }))}</p>}
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button onClick={() => void refresh(true)}>{copy.checkPaid}</Button>
+                <Button onClick={() => void copyLink(`${location.origin}${location.pathname}#${token}`, show, copy.copied)}><LinkIcon weight="bold" aria-hidden />{copy.copyLink}</Button>
+                <Button onClick={() => setSheet('cancel')}>{copy.cancel}</Button>
+              </div>
+            </section>
+          )}
           {booking.status === 'confirmed' && (
             <>
-              {fresh && <p className="muted text-center text-sm" data-part>{copy.keepLink}</p>}
+              {fresh && <p className="muted text-center text-sm" data-part>{shop.texts ? `${copy.willText} ` : ''}{copy.keepLink}</p>}
               <div className="flex flex-wrap justify-center gap-2" data-part>
                 <Button variant="dark" onClick={() => addToCalendar(booking)}><CalendarPlusIcon weight="bold" aria-hidden />{copy.addCalendar}</Button>
                 <Button onClick={() => void copyLink(`${location.origin}${location.pathname}#${token}`, show, copy.copied)}>
@@ -120,7 +167,7 @@ export function Ticket({ shop, fresh }: { shop: ShopData; fresh: boolean }) {
         {sheet === 'move' && <TimePicker shop={shop} days={days} onChange={(t) => void change('move', { start: t.start })} onPage={loadTimes} />}
       </Sheet>
       <Sheet open={sheet === 'cancel'} title={copy.cancel} onClose={() => setSheet(undefined)}>
-        <p className="muted">This frees your time for someone else.</p>
+        <p className="muted">{copy.cancelFrees}{deposit?.status === 'paid' ? ` ${(inTime ? copy.cancelReturns : copy.cancelKeeps)(money)}` : ''}</p>
         <Button variant="primary" block onClick={() => void change('cancel')}>{copy.confirmCancel}</Button>
       </Sheet>
       {toast}

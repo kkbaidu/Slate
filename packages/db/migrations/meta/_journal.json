@@ -36,6 +36,13 @@
       "when": 1798596337822,
       "tag": "0004_shop_day",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798598056772,
+      "tag": "0005_money_and_messages",
+      "breakpoints": true
     }
   ]
 }

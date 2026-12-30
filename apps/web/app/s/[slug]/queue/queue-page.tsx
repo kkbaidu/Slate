@@ -9,6 +9,7 @@ import { copy } from '../../copy.ts';
 import { useShopLook } from '../../look.ts';
 
 interface Info {
+  texts: boolean;
   name: string;
   slug: string;
   accent: string;
@@ -107,7 +108,7 @@ export default function QueuePage({ slug }: { slug: string }) {
                   <b className="num queue-wait">{place.status === 'called' ? copy.about(0) : place.wait === null ? '—' : copy.about(place.wait)}</b>
                   <p>{place.status === 'called' ? copy.called : place.wait === null ? copy.noTimeToday : copy.ahead(place.ahead ?? 0)}</p>
                   {place.person && <p className="muted">{copy.with} {place.person}</p>}
-                  <p className="muted">{copy.estimate} {copy.keepOpen}</p>
+                  <p className="muted">{copy.estimate} {copy.keepOpen}{info.texts ? ` ${copy.textWhenNear}` : ''}</p>
                 </div>
               )}
               {waiting ? <Button block onClick={leave}>{copy.leaveQueue}</Button> : <Button block onClick={again}>{copy.joinQueue}</Button>}

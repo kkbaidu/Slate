@@ -63,6 +63,7 @@ export default function Account() {
             <nav className="flex flex-wrap gap-2" aria-label="Your shop">
               <Link className="btn btn-primary" href="/diary">Open the diary</Link>
               {(me.role === 'owner' || me.role === 'manager') && <Link className="btn btn-dark" href="/setup">Set up your shop</Link>}
+              {(me.role === 'owner' || me.role === 'manager') && <><Link className="btn" href="/owner">Takings</Link><Link className="btn" href="/money">Deposits and texts</Link></>}
               {me.published && <Link className="btn" href={`/s/${me.slug}`}>View your booking page</Link>}
             </nav>
           )}

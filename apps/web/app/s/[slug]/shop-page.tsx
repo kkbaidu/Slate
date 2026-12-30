@@ -71,7 +71,7 @@ export function ShopPage({ shop }: { shop: ShopData }) {
           {!shop.services.length && <p className="muted">{copy.noServices}</p>}
           {categories.length > 2 && <Pills label="Kind of service" options={categories} value={category} onChange={setCategory} />}
           {shop.services.filter((s) => category === 'All' || s.category === category).map((s) => (
-            <ServiceCard key={s.id} name={s.name} minutes={s.minutes} price={s.price} image={s.photo} selected={cart.includes(s.id)}
+            <ServiceCard key={s.id} name={s.name} minutes={s.minutes} price={s.price} image={s.photo} selected={cart.includes(s.id)} deposit={s.deposit}
               onToggle={(button) => toggle(s.id, button)} />
           ))}
         </section>

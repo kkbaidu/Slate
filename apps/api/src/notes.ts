@@ -1,4 +1,4 @@
-/** Client notes can hold allergies, so they are encrypted before they reach the database (AES-256-GCM). */
+/** Client notes (which can hold allergies) and shops' payment keys are encrypted before they reach the database (AES-256-GCM). */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 export function noteBox(key: Buffer) {

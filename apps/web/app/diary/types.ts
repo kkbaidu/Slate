@@ -1,6 +1,6 @@
 export interface Booking {
   id: string;
-  status: 'confirmed' | 'arrived' | 'in_service' | 'completed' | 'no_show';
+  status: 'awaiting_deposit' | 'confirmed' | 'arrived' | 'in_service' | 'completed' | 'no_show';
   override: boolean;
   online: boolean;
   personId: string;
@@ -8,6 +8,7 @@ export interface Booking {
   clientId: string | null;
   phone: string | null;
   price: number;
+  deposit: { amount: number; status: 'pending' | 'paid' | 'refund_due' | 'refunding' | 'refunded'; method: 'paystack' | 'momo'; reference: string } | null;
   services: string[];
   date: string;
   time: string;
@@ -37,7 +38,7 @@ export interface Day {
 }
 
 export const LABEL: Record<Booking['status'], string> = {
-  confirmed: 'Booked', arrived: 'Arrived', in_service: 'In the chair', completed: 'Finished', no_show: 'Did not show',
+  awaiting_deposit: 'Waiting for deposit', confirmed: 'Booked', arrived: 'Arrived', in_service: 'In the chair', completed: 'Finished', no_show: 'Did not show',
 };
 
 export const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);

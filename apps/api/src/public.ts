@@ -4,13 +4,14 @@
  * stored; it is sent in request bodies, never in an address.
  */
 import { asBusiness, bookingService, publishedBusiness, type Slot } from '@slate/db';
-import { addDays, canMove, localParts, normalisePhone, whole } from '@slate/domain';
+import { addDays, canMove, localParts, normalisePhone, quote, whole } from '@slate/domain';
 import { createHash } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type pg from 'pg';
 import { z } from 'zod';
 import { theLine, waitMinutes } from './line.ts';
+import type { Money } from './money.ts';
 import { basket, loadShop, offers, photoUrl, today, whoCan, type Shop } from './shop.ts';
 
 /** How far ahead one request looks. The customer page asks for two weeks at a time. */
@@ -62,9 +63,16 @@ interface Stored {
   personId: string;
   personName: string;
   items: { name: string; price: number; minutes: number }[];
+  /** What the shop's rule asks for this basket. */
+  asked: number;
+  holdUntil: Date | null;
+  payment: {
+    status: string; method: string; amount: number; reference: string; url: string | null;
+    momoNumber: string | null; momoName: string | null;
+  } | null;
 }
 
-export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date }) {
+export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Pool; clock: () => Date; money: Money; origin: string; texts: boolean }) {
   const recent = new Map<string, number[]>();
   const tooFast = (shop: string, now: number) => {
     const kept = (recent.get(shop) ?? []).filter((t) => t > now - 60_000);
@@ -90,6 +98,7 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
       const { rows } = await q.query(
         `SELECT b.id, b.status, coalesce(b.hold_expires_at <= $2, false) AS "holdExpired", b.plan, b.price_pesewas AS price,
                 b.cancel_notice_hours AS notice, b.client_name AS name, lower(a.during) AS start,
+                b.deposit_pesewas AS asked, b.hold_expires_at AS "holdUntil",
                 s.id AS "personId", s.name AS "personName",
                 (SELECT max(upper(during)) FROM allocation WHERE booking_id = b.id AND subject_id = s.id) AS end
            FROM booking b JOIN allocation a ON a.booking_id = b.id JOIN subject s ON s.id = a.subject_id AND s.kind = 'staff'
@@ -98,18 +107,27 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
       );
       if (!rows[0]) return null;
       const items = await q.query('SELECT name, price_pesewas AS price, minutes FROM booking_item WHERE booking_id = $1 ORDER BY position', [rows[0].id]);
-      return { ...rows[0], items: items.rows };
+      const payment = await q.query(
+        `SELECT p.status, p.method, p.amount_pesewas AS amount, p.reference, p.checkout_url AS url,
+                a.momo_number AS "momoNumber", a.momo_name AS "momoName"
+           FROM payment p LEFT JOIN payment_account a ON a.business_id = p.business_id WHERE p.booking_id = $1`, [rows[0].id]);
+      return { ...rows[0], items: items.rows, payment: payment.rows[0] ?? null };
     });
   }
 
+  /** Where Paystack sends the customer back to. The secret stays after the #. */
+  const returnTo = (shop: Shop, secret: string) => `${origin}/s/${shop.slug}/booking#${secret}`;
+
   const view = (b: Stored) => {
     const now = clock().getTime();
-    const upcoming = b.status === 'confirmed' && b.start.getTime() > now;
+    const lapsed = b.holdExpired && (b.status === 'held' || b.status === 'awaiting_deposit');
+    const upcoming = (b.status === 'confirmed' || (b.status === 'awaiting_deposit' && !lapsed)) && b.start.getTime() > now;
     return {
-      status: b.holdExpired && b.status === 'held' ? 'expired' : b.status,
+      status: lapsed ? 'expired' : b.status,
+      asked: b.asked, deposit: b.payment, holdUntil: b.status === 'awaiting_deposit' ? (b.holdUntil?.getTime() ?? null) : null,
       start: b.start.getTime(), end: b.end.getTime(), person: { id: b.personId, name: b.personName },
       items: b.items, price: b.price, name: b.name, services: b.plan.serviceIds,
-      noticeHours: b.notice, canCancel: upcoming, canMove: upcoming && canMove(b.start.getTime(), now, b.notice),
+      noticeHours: b.notice, canCancel: upcoming, canMove: upcoming && b.status === 'confirmed' && canMove(b.start.getTime(), now, b.notice),
     };
   };
 
@@ -145,13 +163,15 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
         ? { weekday, from: spans.map((h) => h.from).sort()[0]!, to: spans.map((h) => h.to).sort().at(-1)! }
         : { weekday, from: null, to: null };
     });
+    const takesDeposits = await money.method(shop.businessId);
     return c.json({
-      queue, name: shop.name, slug: shop.slug, description: shop.description, sample: shop.sample, accent: shop.accent,
+      queue, texts, takesDeposits, name: shop.name, slug: shop.slug, description: shop.description, sample: shop.sample, accent: shop.accent,
       cover: photoUrl(shop.cover), address: shop.branch.address, phone: shop.branch.phone, timeZone: shop.branch.timeZone,
       cancelNoticeHours: shop.branch.cancelNoticeHours, holdMinutes: shop.branch.holdMinutes,
       services: offered.map((s) => ({
         id: s.id, name: s.name, category: s.category, price: s.price, photo: photoUrl(s.photo),
         minutes: s.steps.reduce((t, x) => t + x.minutes, 0), addOns: s.addOns,
+        deposit: takesDeposits ? quote(s).deposit : 0,
       })),
       people: shop.people.filter((p) => p.serviceIds.length).map((p) => ({ id: p.id, name: p.name, title: p.title, photo: photoUrl(p.photo), serviceIds: p.serviceIds })),
       hours,
@@ -183,7 +203,7 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
     if (before) return c.json({ booking: view(before), expiresInSeconds: shop.branch.holdMinutes * 60 });
 
     const holds = await asBusiness(db, shop.businessId, async (q) =>
-      (await q.query(`SELECT count(*)::int AS n FROM booking WHERE status = 'held' AND hold_expires_at > $1`, [now])).rows[0].n as number);
+      (await q.query(`SELECT count(*)::int AS n FROM booking WHERE status IN ('held', 'awaiting_deposit') AND hold_expires_at > $1`, [now])).rows[0].n as number);
     if (holds >= MAX_HOLDS) return c.json({ error: 'busy' }, 429);
 
     const date = localParts(input.start, shop.branch.timeZone).date;
@@ -194,9 +214,9 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
       const result = await bookingService(db, shop.businessId, clock).hold({
         branchId: shop.branch.id, requestId: hashed(input.token), slots: choice.allocations, holdMinutes: shop.branch.holdMinutes,
         record: async (q, bookingId) => {
-          await q.query('UPDATE booking SET price_pesewas = $2, cancel_notice_hours = $3, plan = $4 WHERE id = $1', [
+          await q.query('UPDATE booking SET price_pesewas = $2, cancel_notice_hours = $3, plan = $4, deposit_pesewas = $5 WHERE id = $1', [
             bookingId, visit.price, shop.branch.cancelNoticeHours,
-            JSON.stringify({ serviceIds: input.services, addOnIds: input.addOns, service: visit.service }),
+            JSON.stringify({ serviceIds: input.services, addOnIds: input.addOns, service: visit.service }), visit.deposit,
           ]);
           for (const [position, item] of visit.items.entries()) {
             await q.query(
@@ -223,12 +243,16 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
     const held = await find(shop, input.token);
     if (!held) return c.json({ error: 'not_found' }, 404);
     if (held.status === 'confirmed') return c.json({ booking: view(held) });
+    if (held.status === 'awaiting_deposit') return c.json({ booking: view(held) });
     // An expired hold is retaken if its time is still free. One the customer let go of stays let go.
     if (held.status !== 'held' && held.status !== 'expired') return c.json({ error: 'gone' }, 409);
     const now = clock();
     if (held.start.getTime() <= now.getTime()) return c.json({ error: 'taken' }, 409);
 
-    const result = await bookingService(db, shop.businessId, clock).confirm(held.id, 'customer', async (q, bookingId) => {
+    // A shop that cannot take money yet asks for none: the customer pays there.
+    const how = held.asked > 0 ? await money.method(shop.businessId) : null;
+    const bookings = bookingService(db, shop.businessId, clock);
+    const claim = async (q: pg.PoolClient, bookingId: string) => {
       // Touching the row locks it, so two confirmations for one number take turns at the limit.
       const found = await q.query(
         `INSERT INTO client (business_id, name, phone) VALUES (current_business(), $1, $2)
@@ -238,20 +262,40 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
       const clientId = found.rows[0].id as string;
       const ahead = await q.query(
         `SELECT count(DISTINCT b.id)::int AS n FROM booking b JOIN allocation a ON a.booking_id = b.id
-          WHERE b.client_id = $1 AND b.status = 'confirmed' AND upper(a.during) > $2`,
+          WHERE b.client_id = $1 AND b.status IN ('confirmed', 'awaiting_deposit') AND upper(a.during) > $2`,
         [clientId, now],
       );
       if (ahead.rows[0].n >= MAX_PER_PHONE) throw new Refuse('too_many');
       await q.query('UPDATE booking SET client_id = $2, client_name = $3 WHERE id = $1', [bookingId, clientId, input.name]);
-    });
+      if (how) await money.owe(how, held.asked)(q, bookingId);
+    };
+    // Waiting to pay never runs past the appointment itself.
+    const minutes = how ? Math.min(how === 'momo' ? 180 : 20, Math.max(1, Math.floor((held.start.getTime() - now.getTime()) / 60_000))) : 0;
+    const result = how ? await bookings.awaitDeposit(held.id, minutes, claim) : await bookings.confirm(held.id, 'customer', claim);
     if (!result.ok) return c.json({ error: 'taken' }, 409);
+    if (how) await money.checkout(shop.businessId, held.id, returnTo(shop, input.token));
+    return c.json({ booking: view((await find(shop, input.token))!) });
+  });
+
+  /** Asks for the payment page again, if it could not be had the first time. */
+  api.post('/:slug/pay', async (c) => {
+    const input = await body(c, Manage);
+    const shop = await open(c);
+    const found = shop && (await find(shop, input.token));
+    if (!shop || !found) return c.json({ error: 'not_found' }, 404);
+    if (view(found).status === 'awaiting_deposit') await money.checkout(shop.businessId, found.id, returnTo(shop, input.token));
     return c.json({ booking: view((await find(shop, input.token))!) });
   });
 
   api.post('/:slug/booking', async (c) => {
     const input = await body(c, Manage);
     const shop = await open(c);
-    const found = shop && (await find(shop, input.token));
+    let found = shop && (await find(shop, input.token));
+    // Coming back from paying: ask Paystack rather than wait for its call.
+    if (shop && found?.payment?.status === 'pending' && found.payment.method === 'paystack') {
+      await money.check(shop.businessId, found.payment.reference).catch((error: Error) => console.error(error.message));
+      found = await find(shop, input.token);
+    }
     return found ? c.json({ booking: view(found) }) : c.json({ error: 'not_found' }, 404);
   });
 
@@ -260,10 +304,12 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
     const shop = await open(c);
     const found = shop && (await find(shop, input.token));
     if (!found) return c.json({ error: 'not_found' }, 404);
-    const letGo = found.status === 'held';
+    const letGo = found.status === 'held' || found.status === 'awaiting_deposit';
     if (!letGo && !view(found).canCancel) return c.json({ error: 'not_allowed' }, 409);
     const result = await bookingService(db, shop.businessId, clock).release(found.id, 'cancelled', 'customer');
-    return result.ok ? c.json({ booking: view((await find(shop, input.token)) ?? found) }) : c.json({ error: 'not_allowed' }, 409);
+    if (!result.ok) return c.json({ error: 'not_allowed' }, 409);
+    await money.cancelled(shop.businessId, found.id, 'customer');
+    return c.json({ booking: view((await find(shop, input.token)) ?? found) });
   });
 
   /** The services as booked, against people and hours as they are now. */
@@ -309,7 +355,7 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
     if (!shop) return c.json({ error: 'not_found' }, 404);
     const line = await theLine(db, shop, clock());
     return c.json({
-      name: shop.name, slug: shop.slug, accent: shop.accent, sample: shop.sample, open: await queueIsOpen(shop), waiting: line.length,
+      texts, name: shop.name, slug: shop.slug, accent: shop.accent, sample: shop.sample, open: await queueIsOpen(shop), waiting: line.length,
       services: shop.services.filter((s) => whoCan(shop, [s.id]).length)
         .map((s) => ({ id: s.id, name: s.name, price: s.price, minutes: s.steps.reduce((t, x) => t + x.minutes, 0) })),
       people: shop.people.filter((p) => p.serviceIds.length).map((p) => ({ id: p.id, name: p.name, serviceIds: p.serviceIds })),

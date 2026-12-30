@@ -1,9 +1,10 @@
 /** The database, API and web app together, on this machine. */
+import { arkesel, type Sms } from '@slate/adapters';
 import { startApi } from '@slate/api/server';
 import { startPostgres } from '@slate/db';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('..', import.meta.url));
@@ -22,6 +23,18 @@ function localNotesKey() {
   return Buffer.from(readFileSync(file, 'utf8'), 'base64');
 }
 
+/** Real texts only when a key is in the environment. Otherwise they are written to .pg/sms.log. */
+function localSms(): Sms {
+  const { ARKESEL_API_KEY, SMS_SENDER } = process.env;
+  if (ARKESEL_API_KEY && SMS_SENDER) return arkesel(ARKESEL_API_KEY, SMS_SENDER);
+  return {
+    async send(to, text) {
+      appendFileSync(`${root}.pg/sms.log`, `${new Date().toISOString()} ${to} ${text}\n`, { mode: 0o600 });
+      return { ok: true };
+    },
+  };
+}
+
 export async function runStack(options: {
   database: string; webPort: number; apiPort: number; web: 'dev' | 'start'; rateLimit?: boolean;
   prepare: () => Promise<void>;
@@ -30,7 +43,7 @@ export async function runStack(options: {
   await options.prepare();
   const api = startApi({
     database: options.database, secret: localSecret(), notesKey: localNotesKey(), origin: `http://localhost:${options.webPort}`,
-    port: options.apiPort, rateLimit: options.rateLimit,
+    port: options.apiPort, rateLimit: options.rateLimit, sms: localSms(), payEmailDomain: process.env.PAYMENT_EMAIL_DOMAIN,
   });
   // Next itself, not through pnpm, so stopping the stack really stops it.
   const next = `${root}apps/web/node_modules/next/dist/bin/next`;

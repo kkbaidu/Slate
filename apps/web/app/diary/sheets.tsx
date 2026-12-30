@@ -20,6 +20,14 @@ export function DetailSheet({ day, booking, offline, onClose, show, reload, onMo
   const [changing, setChanging] = useState(false);
   useEffect(() => { setSure(null); setChanging(false); }, [booking?.id]);
 
+  async function received(b: Booking) {
+    const res = await api<{ outcome?: string }>(`/day/bookings/${b.id}/deposit`, {});
+    onClose();
+    await reload();
+    show({ message: res.data.outcome === 'confirmed' ? 'Deposit received. Booked.'
+      : res.data.outcome === 'refunded' ? 'That time has gone. Send the deposit back.' : (problem(res.status) ?? 'That booking has already changed.') });
+  }
+
   async function set(b: Booking, to: string) {
     const res = await api(`/day/bookings/${b.id}/status`, { to });
     onClose();
@@ -58,11 +66,21 @@ export function DetailSheet({ day, booking, offline, onClose, show, reload, onMo
             <dt>Time</dt><dd className="num">{longDate(booking.date)}, {booking.time} – {booking.endTime}</dd>
             <dt>With</dt><dd>{person?.name}</dd>
             <dt>To pay</dt><dd className="num">{cedi(booking.price)}</dd>
+            {booking.deposit && (
+              <>
+                <dt>Deposit</dt>
+                <dd className="num">{cedi(booking.deposit.amount)} {booking.deposit.status === 'paid' ? 'paid' : booking.deposit.status === 'pending' ? 'not yet' : 'to go back'}</dd>
+                {booking.deposit.method === 'momo' && booking.deposit.status === 'pending' && <><dt>MoMo reference</dt><dd className="num">{booking.deposit.reference}</dd></>}
+              </>
+            )}
             {booking.phone && <><dt>Phone</dt><dd><a href={`tel:${booking.phone}`}>{booking.phone}</a></dd></>}
           </dl>
           {booking.clientId && day.may.notes && <Link className="btn" href={`/clients?open=${booking.clientId}`}>History and notes</Link>}
+          {!offline && day.may.manage && booking.status === 'awaiting_deposit' && booking.deposit?.method === 'momo' && (
+            <Button variant="primary" block onClick={() => received(booking)}>I have the MoMo money</Button>
+          )}
           {!offline && next && <Button variant="primary" block onClick={() => set(booking, next[0])}>{next[1]}</Button>}
-          {!offline && day.may.manage && (booking.status === 'confirmed' || booking.status === 'arrived') && (
+          {!offline && day.may.manage && (booking.status === 'awaiting_deposit' || booking.status === 'confirmed' || booking.status === 'arrived') && (
             sure ? (
               <Button block onClick={() => set(booking, sure)}>{sure === 'cancelled' ? 'Yes, cancel it' : 'Yes, they did not show'}</Button>
             ) : (
@@ -83,7 +101,7 @@ export function DetailSheet({ day, booking, offline, onClose, show, reload, onMo
               <Field label="Date" name="date" type="date" defaultValue={booking.date} required />
               <Field label="Starts" name="time" type="time" defaultValue={booking.time} required />
               <Field label="Finishes" name="end" type="time" defaultValue={booking.endTime} required />
-              <p className="muted">No messages are sent yet. Tell the client the new time.</p>
+              <p className="muted">A booked client with a phone number is sent the new time by text.</p>
               <Button type="submit" variant="dark" block>Save the new time</Button>
             </form>
           ) : <Button block onClick={() => setChanging(true)}>Change time or person</Button>)}

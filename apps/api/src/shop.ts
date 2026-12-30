@@ -43,7 +43,7 @@ export function loadShop(pool: pg.Pool, businessId: string): Promise<Shop> {
       `SELECT id, address, phone, time_zone AS "timeZone", hold_minutes AS "holdMinutes", lead_minutes AS "leadMinutes",
               horizon_days AS "horizonDays", slot_step_minutes AS "slotStepMinutes", cancel_notice_hours AS "cancelNoticeHours"
          FROM branch ORDER BY name, id LIMIT 1`);
-    const services = await rows(`SELECT id, name, category, photo, price_pesewas AS price, buffer_before, buffer_after FROM service WHERE active ORDER BY category, name`);
+    const services = await rows(`SELECT id, name, category, photo, price_pesewas AS price, buffer_before, buffer_after, deposit_kind, deposit_value FROM service WHERE active ORDER BY category, name`);
     const steps = await rows(`SELECT service_id, kind, minutes, resource_types FROM service_step ORDER BY service_id, position`);
     const addOns = await rows(`SELECT id, service_id, name, price_pesewas AS price, minutes FROM add_on ORDER BY name`);
     const subjects = await rows(`SELECT id, kind, name, title, photo FROM subject WHERE active ORDER BY name, id`);
@@ -59,8 +59,8 @@ export function loadShop(pool: pg.Pool, businessId: string): Promise<Shop> {
       branch,
       services: services.map((s): ShopService => ({
         id: s.id, name: s.name, category: s.category, photo: s.photo, price: s.price,
-        // Deposits arrive with payments in Phase 4; until then nothing is asked for.
-        deposit: { kind: 'none' },
+        deposit: s.deposit_kind === 'fixed' ? { kind: 'fixed', pesewas: s.deposit_value }
+          : s.deposit_kind === 'percent' ? { kind: 'percent', bps: s.deposit_value } : { kind: 'none' },
         bufferBefore: s.buffer_before, bufferAfter: s.buffer_after,
         steps: steps.filter((x) => x.service_id === s.id).map((x) => ({ kind: x.kind, minutes: x.minutes, resources: x.resource_types })),
         addOns: addOns.filter((x) => x.service_id === s.id).map(({ id, name, price, minutes }) => ({ id, name, price, minutes })),
