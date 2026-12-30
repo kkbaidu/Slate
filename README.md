@@ -120,3 +120,10 @@ API_URL=http://127.0.0.1:5211 pnpm build && node scripts/e2e-server.ts
 ```bash
 pnpm measure
 ```
+
+Putting it online: [docs/deploy-azure.md](docs/deploy-azure.md). The hosted database settings are
+rehearsed on this machine with:
+
+```bash
+pnpm hosted:check
+```

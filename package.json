@@ -11,6 +11,7 @@
     "sample": "node scripts/sample.ts",
     "owner:create": "node scripts/owner-create.ts",
     "restore:check": "node scripts/restore-check.ts",
+    "hosted:check": "node scripts/hosted-check.ts",
     "measure": "node scripts/measure.ts",
     "demo": "pnpm --filter @slate/diary dev --open",
     "demo:booking": "node packages/db/scripts/demo.ts",

@@ -10,6 +10,7 @@ export interface Where {
   host: string;
   port?: number;
   database: string;
+  ssl?: pg.PoolConfig['ssl'];
 }
 
 export function connect(where: Where, user: Login, password?: string, max = 10): pg.Pool {
