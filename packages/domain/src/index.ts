@@ -6,3 +6,4 @@ export * from './money.ts';
 export * from './pricing.ts';
 export * from './states.ts';
 export * from './permissions.ts';
+export * from './booking-page.ts';

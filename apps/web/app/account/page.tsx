@@ -1,13 +1,14 @@
 'use client';
 
-import { CalendarBlankIcon } from '@phosphor-icons/react';
-import { Button, Card, Chip, EmptyState, Field, Skeleton } from '@slate/ui';
+import { CalendarBlankIcon, CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react';
+import { Button, Card, Chip, EmptyState, Field, IconButton, Skeleton } from '@slate/ui';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, problem } from '../api.ts';
 
-interface Me { name: string; role: string; business: string; secondFactorRequired: boolean }
+interface Me { name: string; role: string; business: string; slug: string; published: boolean; secondFactorRequired: boolean }
 interface Entry { id: string; person: string; client: string | null; starts: string; status: string }
 const ROLE: Record<string, string> = { owner: 'Owner', manager: 'Manager', front_desk: 'Front desk', staff: 'Staff' };
 const STATUS: Record<string, string> = {
@@ -15,12 +16,14 @@ const STATUS: Record<string, string> = {
 };
 // Ghana is UTC+0. The branch's time zone comes with the diary screen in Phase 3.
 const today = () => new Date().toISOString().slice(0, 10);
+const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 export default function Account() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [error, setError] = useState('');
+  const [date, setDate] = useState(today);
 
   const load = useCallback(async () => {
     const who = await api<Me>('/me');
@@ -28,10 +31,11 @@ export default function Account() {
     if (who.status !== 200) return setError(problem(who.status) ?? 'This account is not set up for a business yet.');
     setMe(who.data);
     if (who.data.secondFactorRequired) return;
-    const day = await api<{ bookings: Entry[] }>(`/diary?date=${today()}`);
+    setEntries(null);
+    const day = await api<{ bookings: Entry[] }>(`/diary?date=${date}`);
     if (day.status === 200) setEntries(day.data.bookings);
     else setError(problem(day.status) ?? 'The diary could not be loaded.');
-  }, [router]);
+  }, [router, date]);
   useEffect(() => { void load(); }, [load]);
 
   async function signOut() {
@@ -53,12 +57,22 @@ export default function Account() {
             <Chip>{ROLE[me.role]}</Chip>
             <Button onClick={signOut}>Sign out</Button>
           </header>
+          {!me.secondFactorRequired && (
+            <nav className="flex flex-wrap gap-2" aria-label="Your shop">
+              {(me.role === 'owner' || me.role === 'manager') && <Link className="btn btn-dark" href="/setup">Set up your shop</Link>}
+              {me.published && <Link className="btn" href={`/s/${me.slug}`}>View your booking page</Link>}
+            </nav>
+          )}
           {me.secondFactorRequired ? <SecondFactor onDone={load} /> : (
             <section className="grid gap-3" aria-labelledby="today">
-              <h2 id="today">Today</h2>
+              <div className="flex items-center gap-2">
+                <h2 id="today" className="mr-auto">{date === today() ? 'Today' : new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}</h2>
+                <IconButton label="Day before" onClick={() => setDate(shift(date, -1))}><CaretLeftIcon weight="bold" aria-hidden /></IconButton>
+                <IconButton label="Day after" onClick={() => setDate(shift(date, 1))}><CaretRightIcon weight="bold" aria-hidden /></IconButton>
+              </div>
               {!entries && !error && <Skeleton height={80} />}
               {entries?.length === 0 && (
-                <EmptyState icon={<CalendarBlankIcon aria-hidden />} title="Nothing booked today">The diary screen arrives in Phase 3.</EmptyState>
+                <EmptyState icon={<CalendarBlankIcon aria-hidden />} title="Nothing booked">The diary screen arrives in Phase 3.</EmptyState>
               )}
               {entries?.map((e) => (
                 <Card key={`${e.id}-${e.starts}`} className="flex items-center gap-4 p-4">

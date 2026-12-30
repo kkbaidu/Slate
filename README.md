@@ -1,8 +1,8 @@
 # Slate (working name)
 
-Booking and scheduling for salons and barbershops in Ghana. **Phase 1, the foundation:** database,
-security rules, sign-in, booking engine, shared components and CI. There are no booking pages,
-payments or messages yet.
+Booking and scheduling for salons and barbershops in Ghana. **Phase 2, booking:** an owner sets up
+their shop, customers book from their phone, and move or cancel through a private link. There are no
+payments or messages yet, and no diary screen beyond a day's list.
 
 - Plan: [docs/01-booking-planning-and-architecture.md](docs/01-booking-planning-and-architecture.md)
 - Approved mock-ups: [docs/mockups/](docs/mockups/)
@@ -31,12 +31,15 @@ To sign in, make your own shop (you type your password; owners then set up an au
 pnpm owner:create
 ```
 
-Or add a made-up shop with an owner, a front desk and a barber. Their logins go to
+Or add a made-up, already published shop with an owner, a front desk and a barber. Its logins go to
 `.pg/sample-logins.txt`:
 
 ```bash
 pnpm sample
 ```
+
+Signed in as an owner or manager, choose **Set up your shop**, then publish it. Customers book at
+`/s/<your page address>`.
 
 ## Demos
 

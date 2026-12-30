@@ -21,7 +21,11 @@ interface NewBooking {
   /** Made by the caller; sending it again returns the same booking. */
   requestId: string;
   slots: readonly Slot[];
+  record?: AlsoWrite;
 }
+
+/** More writes that must succeed or fail with the booking itself. */
+export type AlsoWrite = (c: pg.PoolClient, bookingId: string) => Promise<void>;
 
 const DAY = 86_400_000;
 const WAITING = ['held', 'awaiting_deposit'];
@@ -149,6 +153,7 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
       );
       await insertSlots(c, businessId, bookingId, input.slots, input.override);
       await event(c, bookingId, now, input.actor, input.status, input.override ? { override: true } : {});
+      await input.record?.(c, bookingId);
       return { bookingId, status: input.status };
     }));
     try {
@@ -165,7 +170,7 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
     /** Online booking. There is no way to ask for an override here. */
     hold: (input: NewBooking & { holdMinutes?: number }): Promise<Booked> =>
       create({
-        branchId: input.branchId, requestId: input.requestId, slots: input.slots,
+        branchId: input.branchId, requestId: input.requestId, slots: input.slots, record: input.record,
         actor: 'online', status: 'held', holdMinutes: input.holdMinutes ?? 10, override: false,
       }),
 
@@ -178,7 +183,7 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
      * A late payment tries to take the same time again; "taken" means offer
      * another time or refund.
      */
-    async confirm(bookingId: string, actor: string): Promise<Result> {
+    async confirm(bookingId: string, actor: string, record?: AlsoWrite): Promise<Result> {
       const { rows } = await run((c) => c.query(
         `SELECT subject_id AS "subjectId", lower(during) AS start, upper(during) AS end FROM allocation WHERE booking_id = $1`,
         [bookingId],
@@ -201,12 +206,13 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
         // A hold past its time but not yet released still owns the slot, so it can confirm.
         await c.query(`UPDATE booking SET status = 'confirmed', hold_expires_at = NULL WHERE id = $1`, [bookingId]);
         await event(c, bookingId, now, actor, 'confirmed', booking.status === 'expired' ? { late: true } : {});
+        await record?.(c, bookingId);
         return {};
       }));
     },
 
     /** One transaction: the old time is freed only if the new one is taken. */
-    async move(input: { bookingId: string; slots: readonly Slot[]; actor: string; override?: boolean }): Promise<Result> {
+    async move(input: { bookingId: string; slots: readonly Slot[]; actor: string; override?: boolean; from?: readonly string[] }): Promise<Result> {
       check(input.slots);
       const override = input.override ?? false;
       return refusable(() => run(async (c) => {
@@ -215,7 +221,7 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
         const booking = found.rows[0];
         if (!booking) throw new Refused('not_found');
         const now = clock();
-        if (!MOVABLE.includes(booking.status)) throw new Refused('not_allowed');
+        if (!(input.from ?? MOVABLE).includes(booking.status)) throw new Refused('not_allowed');
         if (WAITING.includes(booking.status) && booking.hold_expires_at && booking.hold_expires_at <= now) throw new Refused('expired');
 
         await releaseExpired(c, input.slots, now, input.bookingId);
@@ -253,14 +259,15 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
     },
 
     /** What the engine should treat as busy. Expired holds do not count. */
-    async busy(subjectIds: readonly string[], from: number, to: number): Promise<Slot[]> {
+    async busy(subjectIds: readonly string[], from: number, to: number, except: string | null = null): Promise<Slot[]> {
       const { rows } = await run((c) => c.query(
         `SELECT a.subject_id AS "subjectId", lower(a.during) AS start, upper(a.during) AS end
            FROM allocation a JOIN booking b ON b.id = a.booking_id
           WHERE a.active AND a.subject_id = ANY($1) AND a.during && tstzrange($2, $3)
             AND NOT (b.status IN ('held', 'awaiting_deposit') AND coalesce(b.hold_expires_at <= $4, false))
+            AND b.id IS DISTINCT FROM $5
           ORDER BY 1, 2`,
-        [subjectIds, new Date(from), new Date(to), clock()],
+        [subjectIds, new Date(from), new Date(to), clock(), except],
       ));
       return rows.map((r) => ({ subjectId: r.subjectId, start: r.start.getTime(), end: r.end.getTime() }));
     },

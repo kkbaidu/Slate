@@ -30,14 +30,16 @@
   .pills button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 
   .field { display: grid; gap: 6px; font-weight: 600; }
-  .field input { min-height: 52px; padding: 0 18px; border-radius: 16px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font-weight: 500; width: 100%; }
-  .field input:focus { border-color: var(--accent); outline: none; }
+  .field input, .field select, .field textarea { min-height: 52px; padding: 0 18px; border-radius: 16px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font-weight: 500; width: 100%; }
+  .field textarea { padding-block: 12px; }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); outline: none; }
   .field input[aria-invalid=true] { border-color: var(--danger); }
   .field-error { color: var(--danger); font-weight: 600; font-size: 14px; }
 
   .service { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px; border: 2px solid transparent; text-align: left; width: 100%; }
   .service img { width: 88px; height: 88px; border-radius: 18px; object-fit: cover; }
   .service h3 { display: block; }
+  .photo-empty { width: 88px; height: 88px; border-radius: 18px; display: grid; place-items: center; font-size: 30px; background: var(--accent-wash); color: var(--accent-text); }
   .service .price { display: block; font-weight: 700; margin-top: 4px; }
   .service .add { width: 44px; height: 44px; border-radius: 50%; background: var(--tint); display: grid; place-items: center; font-size: 20px; transition: background .2s, color .2s; }
   .service[aria-pressed=true] { border-color: var(--accent); }
@@ -66,6 +68,11 @@
   .bookbar .sum b { display: block; }
   .bookbar .sum span { font-size: 14px; opacity: .75; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bookbar .btn:disabled { background: rgb(128 128 128/.3); color: inherit; opacity: .8; }
+
+  /* Inside a panel the surface is already the card colour, so controls step down to the tint. */
+  .sheet .slot, .sheet .day, .sheet .icon-btn { background: var(--tint); box-shadow: none; }
+  .sheet .slot[aria-pressed=true] { background: var(--accent); }
+  .sheet .day[aria-pressed=true] { background: var(--ink); }
 
   /* A bottom sheet on a phone, a side panel from 700px. */
   .sheet { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: 100%; max-height: 90dvh; overflow: auto; border: 0; background: var(--card); color: var(--ink); border-radius: 28px 28px 0 0; padding: 20px; }

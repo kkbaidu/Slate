@@ -7,10 +7,10 @@ import { root } from './stack.ts';
 const stop = await startPostgres();
 try {
   await prepareDatabase('slate_dev');
-  const { emails, password } = await seed('slate_dev');
+  const { emails, password, slug } = await seed('slate_dev');
   const file = `${root}.pg/sample-logins.txt`;
   writeFileSync(file, `${Object.entries(emails).map(([role, email]) => `${role}: ${email}`).join('\n')}\npassword for all three: ${password}\n`, { mode: 0o600 });
-  console.log(`Sample shop added. Its test logins are in ${file}`);
+  console.log(`Sample shop added. Its booking page is /s/${slug} and its test logins are in ${file}`);
 } finally {
   stop();
 }

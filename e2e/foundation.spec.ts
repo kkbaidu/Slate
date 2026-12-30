@@ -1,29 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-
-const logins = () => JSON.parse(readFileSync('.pg/e2e-logins.json', 'utf8')) as {
-  password: string; emails: { owner: string; desk: string; staff: string };
-};
-
-async function signIn(page: Page, email: string) {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(logins().password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-}
-
-function totp(secret: string) {
-  const bits = [...secret].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
-  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const mac = createHmac('sha1', key).update(counter).digest();
-  return String((mac.readUInt32BE(mac[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
-}
-
-const noSidewaysScroll = (page: Page) =>
-  expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+import { expect, test } from '@playwright/test';
+import { logins, noSidewaysScroll, signIn, totp } from './helpers.ts';
 
 test.describe('component page', () => {
   test('fits a phone and works in every shop colour', async ({ page }) => {
