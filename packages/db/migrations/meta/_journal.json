@@ -15,6 +15,20 @@
       "when": 1798592761056,
       "tag": "0001_security",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798594253392,
+      "tag": "0002_booking_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798594253661,
+      "tag": "0003_public_page",
+      "breakpoints": true
     }
   ]
 }

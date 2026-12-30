@@ -10,3 +10,17 @@
   --color-soft: var(--soft);
   --font-display: var(--display);
 }
+
+/* The customer's pages. */
+.shop-wash { background: linear-gradient(135deg, var(--accent-wash), var(--tint)); color: var(--accent-text); }
+.next-free { justify-content: flex-start !important; background: var(--accent-wash) !important; color: var(--accent-text); white-space: normal !important; text-align: left; border-radius: var(--r) !important; min-height: 56px !important; }
+.slot:disabled, .icon-btn:disabled { opacity: .4; }
+.ticket-page { background: radial-gradient(90% 40% at 50% 0, var(--accent-wash), transparent 70%); }
+.ticket { filter: drop-shadow(0 18px 30px rgb(40 20 10 / .14)); }
+.ticket .stub, .ticket .rest { background: var(--card); }
+.ticket .stub { border-radius: 28px 28px 0 0; padding: 22px 22px 8px; }
+.ticket .tear { height: 26px; background: radial-gradient(circle at 0 50%, transparent 13px, var(--card) 14px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 13px, var(--card) 14px) right / 51% 100% no-repeat; }
+.ticket .rest { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 8px 22px 24px; border-radius: 0 0 28px 28px; }
+.ticket dt { color: var(--soft); font-size: 14px; }
+.ticket dd { font-weight: 700; overflow-wrap: anywhere; }
+.ticket .big dd { font-family: var(--display); font-size: 30px; line-height: 1.1; }

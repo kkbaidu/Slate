@@ -19,6 +19,11 @@ export const business = pgTable('business', {
   id: id(),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
+  description: text('description').notNull().default(''),
+  /** The shop page and online booking exist only when this is on. */
+  published: boolean('published').notNull().default(false),
+  /** Made-up shops say so on their page. */
+  sample: boolean('sample').notNull().default(false),
   createdAt: createdAt(),
 });
 const businessId = () => uuid('business_id').notNull().references(() => business.id);
@@ -27,6 +32,8 @@ export const branch = pgTable('branch', {
   id: id(),
   businessId: businessId(),
   name: text('name').notNull(),
+  address: text('address').notNull().default(''),
+  phone: text('phone').notNull().default(''),
   timeZone: text('time_zone').notNull().default('Africa/Accra'),
   holdMinutes: integer('hold_minutes').notNull().default(10),
   leadMinutes: integer('lead_minutes').notNull().default(30),
@@ -43,6 +50,9 @@ export const subject = pgTable('subject', {
   kind: text('kind', { enum: ['staff', 'resource'] }).notNull(),
   name: text('name').notNull(),
   resourceType: text('resource_type'),
+  /** Shown to customers under a person's name, e.g. "Barber". */
+  title: text('title').notNull().default(''),
+  photo: text('photo'),
   active: boolean('active').notNull().default(true),
 }, (t) => [
   unique().on(t.id, t.businessId),
@@ -79,6 +89,7 @@ export const service = pgTable('service', {
   businessId: businessId(),
   name: text('name').notNull(),
   category: text('category').notNull(),
+  photo: text('photo'),
   pricePesewas: money('price_pesewas').notNull(),
   depositKind: text('deposit_kind', { enum: ['none', 'fixed', 'percent'] }).notNull().default('none'),
   /** Pesewas when fixed, basis points when percent. */
@@ -205,6 +216,10 @@ export const booking = pgTable('booking', {
   businessId: businessId(),
   branchId: uuid('branch_id').notNull(),
   clientId: uuid('client_id'),
+  /** As typed for this booking. A client's stored name is never shown to whoever knows their number. */
+  clientName: text('client_name'),
+  /** The services and steps as booked, so a move keeps the same shape. */
+  plan: jsonb('plan'),
   /** Makes a repeated request safe. */
   requestId: text('request_id').notNull(),
   status: text('status').notNull(),

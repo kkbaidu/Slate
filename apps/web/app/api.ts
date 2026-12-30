@@ -1,8 +1,8 @@
 /** Calls to our own API, through this server. */
-export async function api<T = Record<string, unknown>>(path: string, body?: unknown): Promise<{ status: number; data: T }> {
+export async function api<T = Record<string, unknown>>(path: string, body?: unknown, method = 'POST'): Promise<{ status: number; data: T }> {
   try {
     const res = await fetch(`/api${path}`, body === undefined ? undefined : {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     });
     return { status: res.status, data: (await res.json().catch(() => ({}))) as T };
   } catch {

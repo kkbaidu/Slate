@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckIcon, PlusIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { CheckIcon, PlusIcon, ScissorsIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { formatCedis } from '@slate/domain';
 import { Button } from './basic.tsx';
 
@@ -8,11 +8,11 @@ export const duration = (minutes: number) =>
   minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} hr${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
 
 export function ServiceCard({ name, minutes, price, deposit, image, selected, onToggle }: {
-  name: string; minutes: number; price: number; deposit?: number; image: string; selected: boolean; onToggle: () => void;
+  name: string; minutes: number; price: number; deposit?: number; image?: string | null; selected: boolean; onToggle: (button: HTMLButtonElement) => void;
 }) {
   return (
-    <button type="button" className="service card" aria-pressed={selected} onClick={onToggle}>
-      <img src={image} alt="" loading="lazy" />
+    <button type="button" className="service card" aria-pressed={selected} onClick={(e) => onToggle(e.currentTarget)}>
+      {image ? <img src={image} alt="" loading="lazy" /> : <span className="photo-empty" aria-hidden><ScissorsIcon /></span>}
       <span>
         <h3>{name}</h3>
         <span className="muted">{duration(minutes)}{deposit ? ` · ${formatCedis(deposit)} deposit` : ''}</span>
@@ -24,7 +24,7 @@ export function ServiceCard({ name, minutes, price, deposit, image, selected, on
 }
 
 export function PersonPicker({ people, value, onChange }: {
-  people: readonly { id: string; name: string; image: string }[]; value: string; onChange: (id: string) => void;
+  people: readonly { id: string; name: string; image?: string | null }[]; value: string; onChange: (id: string) => void;
 }) {
   return (
     <div className="people" role="group" aria-label="Who with?">
@@ -33,7 +33,7 @@ export function PersonPicker({ people, value, onChange }: {
       </button>
       {people.map((p) => (
         <button key={p.id} type="button" className="person" aria-pressed={value === p.id} onClick={() => onChange(p.id)}>
-          <img className="avatar" src={p.image} alt="" />{p.name}
+          {p.image ? <img className="avatar" src={p.image} alt="" /> : <span className="avatar" aria-hidden>{p.name.slice(0, 1)}</span>}{p.name}
         </button>
       ))}
     </div>
@@ -49,14 +49,16 @@ export interface Day {
 const part = (date: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
 
-export function DayStrip({ days, value, onChange }: { days: readonly Day[]; value: string; onChange: (date: string) => void }) {
+export function DayStrip({ days, value, onChange, today }: {
+  days: readonly Day[]; value: string; onChange: (date: string) => void; today?: string;
+}) {
   return (
     <div className="days" role="group" aria-label="Day">
       {days.map((d) => (
         <button key={d.date} type="button" className="day" aria-pressed={d.date === value} disabled={!d.hasTimes}
           aria-label={`${part(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}${d.hasTimes ? '' : ', no times'}`}
           onClick={() => onChange(d.date)}>
-          <span>{part(d.date, { weekday: 'short' })}</span><b>{part(d.date, { day: 'numeric' })}</b><i />
+          <span>{d.date === today ? 'Today' : part(d.date, { weekday: 'short' })}</span><b>{part(d.date, { day: 'numeric' })}</b><i />
         </button>
       ))}
     </div>

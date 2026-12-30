@@ -1,4 +1,8 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { diskStorage } from '@slate/adapters';
 import { adminPool, connect, localDatabase, prepareDatabase } from '@slate/db';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,6 +12,7 @@ import { createApp, makeAuth } from '../src/app.ts';
 const ORIGIN = 'http://localhost:5200';
 const SECRET = randomBytes(32).toString('hex');
 const PASSWORD = randomBytes(18).toString('base64url');
+const uploads = mkdtempSync(join(tmpdir(), 'slate-api-'));
 const [mine, theirs] = [randomUUID(), randomUUID()];
 const [kojo, yaw, client, theirClient] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 
@@ -61,7 +66,7 @@ beforeAll(async () => {
   admin = adminPool('slate_api');
   app = connect(localDatabase('slate_api'), 'slate_app');
   signIn = connect(localDatabase('slate_api'), 'slate_auth');
-  api = createApp({ auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN, rateLimit: false }), app, signIn });
+  api = createApp({ auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN, rateLimit: false }), app, signIn, origin: ORIGIN, storage: diskStorage(uploads) });
 
   for (const [business, person, someone, slug] of [[mine, kojo, client, 'mine'], [theirs, randomUUID(), theirClient, 'theirs']] as const) {
     const branch = randomUUID();
@@ -131,7 +136,7 @@ describe('who gets in', () => {
   });
 
   it('limits repeated password guesses', async () => {
-    const limited = createApp({ auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN }), app, signIn });
+    const limited = createApp({ auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN }), app, signIn, origin: ORIGIN, storage: diskStorage(uploads) });
     const call = browser(() => limited);
     const statuses = [];
     for (let i = 0; i < 6; i++) statuses.push((await call('/api/auth/sign-in/email', { email: 'desk@example.test', password: 'wrong-password-here' })).status);

@@ -42,6 +42,23 @@ export async function asBusiness<T>(pool: pg.Pool, businessId: string, work: (c:
   }
 }
 
+/** The id of the published shop at this web address, if there is one. */
+export async function publishedBusiness(pool: pg.Pool, slug: string): Promise<string | undefined> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('app.slug', $1, true)`, [slug]);
+    const { rows } = await client.query('SELECT id FROM business WHERE slug = $1 AND published', [slug]);
+    await client.query('COMMIT');
+    return rows[0]?.id as string | undefined;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /** Creates the two logins if needed and applies pending migrations. Runs as the admin, never as the app. */
 export async function migrate(admin: pg.ClientConfig, passwords: Partial<Record<Login, string>> = {}) {
   const client = new pg.Client(admin);
