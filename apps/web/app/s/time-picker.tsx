@@ -36,7 +36,7 @@ export function TimePicker({ shop, days, value, onChange, onPage }: {
 
   return (
     <div ref={root} className="grid min-w-0 gap-3">
-      {!days || !day ? <Skeleton height={220} label="Finding times" /> : (
+      {!days || !day ? <Skeleton height={720} label="Finding times" /> : (
         <>
           <div className="flex items-center justify-between gap-2">
             <h2>{dayName(day.date, { month: 'long', year: 'numeric' })}</h2>

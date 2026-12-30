@@ -56,9 +56,10 @@ export function DayStrip({ days, value, onChange, today }: {
     <div className="days" role="group" aria-label="Day">
       {days.map((d) => (
         <button key={d.date} type="button" className="day" aria-pressed={d.date === value} disabled={!d.hasTimes}
-          aria-label={`${part(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}${d.hasTimes ? '' : ', no times'}`}
+          // Begins with the words on the button, so saying them aloud presses it.
+          aria-label={`${d.date === today ? 'Today' : part(d.date, { weekday: 'short' })} ${part(d.date, { day: 'numeric', month: 'long' })}${d.hasTimes ? '' : ', no times'}`}
           onClick={() => onChange(d.date)}>
-          <span>{d.date === today ? 'Today' : part(d.date, { weekday: 'short' })}</span><b>{part(d.date, { day: 'numeric' })}</b><i />
+          <span>{d.date === today ? 'Today' : part(d.date, { weekday: 'short' })}</span>{' '}<b>{part(d.date, { day: 'numeric' })}</b><i />
         </button>
       ))}
     </div>

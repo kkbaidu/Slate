@@ -1,8 +1,9 @@
 # Slate (working name)
 
-Booking and scheduling for salons and barbershops in Ghana. **Phase 4, money and messages:** online
-booking, the shop day from Phase 3, deposits, text reminders and the owner's view. Deposits and texts
-have only run against stand-ins: no Paystack or SMS account has been connected yet.
+Booking and scheduling for salons and barbershops in Ghana. **Phase 5, hardening:** online booking,
+the shop day, deposits, text reminders and the owner's view, then load, accessibility, speed and restore
+checks ([results, including what is still open](docs/phase5-results.md)). Deposits and texts have only
+run against stand-ins: no Paystack or SMS account has been connected yet.
 
 - Plan: [docs/01-booking-planning-and-architecture.md](docs/01-booking-planning-and-architecture.md)
 - Approved mock-ups: [docs/mockups/](docs/mockups/)
@@ -102,4 +103,20 @@ pnpm test:diary
 
 ```bash
 pnpm typecheck
+```
+
+A rehearsal of restoring the database into a new server:
+
+```bash
+pnpm restore:check
+```
+
+Speed on a slowed phone. Start the built app, then measure it from a second terminal:
+
+```bash
+API_URL=http://127.0.0.1:5211 pnpm build && node scripts/e2e-server.ts
+```
+
+```bash
+pnpm measure
 ```

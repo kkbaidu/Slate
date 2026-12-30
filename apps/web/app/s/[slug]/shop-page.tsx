@@ -52,7 +52,7 @@ export function ShopPage({ shop }: { shop: ShopData }) {
   return (
     <main className="mx-auto max-w-5xl pb-32 md:px-6 md:pt-5">
       <div className="relative">
-        {shop.cover ? <img className="h-80 w-full object-cover md:rounded-[32px]" src={shop.cover} alt="" /> : <div className="shop-wash h-52 md:rounded-[32px]" />}
+        {shop.cover ? <img className="h-80 w-full object-cover md:rounded-[32px]" src={shop.cover} alt="" fetchPriority="high" /> : <div className="shop-wash h-52 md:rounded-[32px]" />}
         <IconButton label="Share this page" className="!absolute right-4 top-4" onClick={share}><ShareNetworkIcon weight="bold" aria-hidden /></IconButton>
       </div>
       <Card className="relative z-10 mx-3.5 -mt-11 p-5 md:ml-7 md:max-w-xl">

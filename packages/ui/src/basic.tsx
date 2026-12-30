@@ -49,7 +49,7 @@ export function StatTile({ value, label }: { value: ReactNode; label: string }) 
 }
 
 export function EmptyState({ icon, title, children, action }: { icon: ReactNode; title: string; children: ReactNode; action?: ReactNode }) {
-  return <Card className="empty">{icon}<h3>{title}</h3><p className="muted">{children}</p>{action}</Card>;
+  return <Card className="empty">{icon}<h2>{title}</h2><p className="muted">{children}</p>{action}</Card>;
 }
 
 export function Skeleton({ height, label = 'Loading' }: { height: number; label?: string }) {
