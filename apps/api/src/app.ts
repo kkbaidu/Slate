@@ -38,7 +38,7 @@ export interface Deps {
 
 export function createApp({
   auth, app: db, signIn, origin, storage, notesKey, clock = () => new Date(), pay = paystack(), texts = false,
-  payEmailDomain = 'customers.invalid', allowLiveKeys = false,
+  payEmailDomain = 'example.com', allowLiveKeys = false,
 }: Deps) {
   const box = noteBox(notesKey);
   const money = moneyService({ app: db, box, pay, clock, emailDomain: payEmailDomain });

@@ -23,6 +23,8 @@ const refunds: string[] = [];
 let refundsFail = false;
 const pay: Paystack = {
   async initialize(key, charge) {
+    // The real service turns away a reserved ending like .invalid.
+    if (!charge.email.endsWith('@example.com')) throw new Error('Invalid Email Address Passed');
     charges.set(charge.reference, { status: 'abandoned', amount: charge.amount, currency: 'GHS', key });
     return { url: `https://checkout.example/${charge.reference}` };
   },
