@@ -39,3 +39,11 @@ Date: 30 December 2026. Status: proposed (Phase 4).
 - Unconfirmed phone numbers: someone can have texts sent to a number that is not theirs, within the limits.
 - No bot check, email messages, staff push notifications or marketing consent screen.
 - If the server stops mid-send, that text stays marked as sending and is counted as not gone.
+
+## Checked against Paystack test mode, 30 December 2026
+
+Done with a test key: starting a charge in GHS, paying it with a test card, returning to Slate, verifying,
+and asking for a refund (Paystack showed it as pending). One difference: Paystack refuses an email ending
+in `.invalid`, so the placeholder now ends in `example.com` until `PAYMENT_EMAIL_DOMAIN` is set.
+
+Still not checked: the webhook (it needs a public address), a mobile money payment, and Arkesel.
