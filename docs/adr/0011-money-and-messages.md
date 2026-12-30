@@ -46,4 +46,7 @@ Done with a test key: starting a charge in GHS, paying it with a test card, retu
 and asking for a refund (Paystack showed it as pending). One difference: Paystack refuses an email ending
 in `.invalid`, so the placeholder now ends in `example.com` until `PAYMENT_EMAIL_DOMAIN` is set.
 
-Still not checked: the webhook (it needs a public address), a mobile money payment, and Arkesel.
+Arkesel: a test text sent with an approved sender ID arrived on the owner's phone.
+
+Still not checked: the webhook (it needs a public address), a mobile money payment through Paystack, and
+what Arkesel answers when it refuses a text.

@@ -69,4 +69,4 @@ In order of importance, before real customers:
 - No screen reader was tried by a person.
 - No booking timed with five first-time customers, and no new shop timed to publish.
 - The `web-design-guidelines` and `impeccable` reviews were not run.
-- Paystack and SMS still have not run against real accounts.
+- Paystack and SMS had not run against real accounts when these checks were made. Both have since: see [decision record 11](adr/0011-money-and-messages.md).
