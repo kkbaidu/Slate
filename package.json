@@ -13,6 +13,7 @@
     "restore:check": "node scripts/restore-check.ts",
     "hosted:check": "node scripts/hosted-check.ts",
     "measure": "node scripts/measure.ts",
+    "showcase": "API_URL=http://127.0.0.1:5301 pnpm build && node scripts/showcase.ts",
     "demo": "pnpm --filter @slate/diary dev --open",
     "demo:booking": "node packages/db/scripts/demo.ts",
     "test": "vitest run",
