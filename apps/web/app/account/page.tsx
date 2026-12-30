@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, problem } from '../api.ts';
+import { forgetWeek } from '../diary/saved.ts';
 
 interface Me { name: string; role: string; business: string; slug: string; published: boolean; secondFactorRequired: boolean }
 interface Entry { id: string; person: string; client: string | null; starts: string; status: string }
@@ -40,6 +41,7 @@ export default function Account() {
 
   async function signOut() {
     await api('/auth/sign-out', {});
+    forgetWeek();
     router.replace('/sign-in');
   }
 
@@ -59,6 +61,7 @@ export default function Account() {
           </header>
           {!me.secondFactorRequired && (
             <nav className="flex flex-wrap gap-2" aria-label="Your shop">
+              <Link className="btn btn-primary" href="/diary">Open the diary</Link>
               {(me.role === 'owner' || me.role === 'manager') && <Link className="btn btn-dark" href="/setup">Set up your shop</Link>}
               {me.published && <Link className="btn" href={`/s/${me.slug}`}>View your booking page</Link>}
             </nav>
@@ -72,7 +75,7 @@ export default function Account() {
               </div>
               {!entries && !error && <Skeleton height={80} />}
               {entries?.length === 0 && (
-                <EmptyState icon={<CalendarBlankIcon aria-hidden />} title="Nothing booked">The diary screen arrives in Phase 3.</EmptyState>
+                <EmptyState icon={<CalendarBlankIcon aria-hidden />} title="Nothing booked">Open the diary to add a walk-in or a booking.</EmptyState>
               )}
               {entries?.map((e) => (
                 <Card key={`${e.id}-${e.starts}`} className="flex items-center gap-4 p-4">

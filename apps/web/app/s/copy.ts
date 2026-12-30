@@ -26,4 +26,12 @@ export const copy = {
   tooLateToMove: 'It is too late to move this online. Call the shop, or cancel.',
   notFound: 'We cannot find that booking. Check you have the whole link.',
   bookAgain: 'Book again', backToShop: 'Back to the shop', call: 'Call the shop',
+  joinQueue: 'Join the queue', waitingNow: (n: number) => (n === 0 ? 'No one is waiting.' : n === 1 ? '1 person is waiting.' : `${n} people are waiting.`),
+  queueClosed: 'Joining by phone is off just now. Ask at the desk.', queueFull: 'There is no time left today for that. Ask at the desk.',
+  alreadyWaiting: 'This number is already in the queue.', whichService: 'What are you having?', join: 'Join',
+  yourPlace: 'Your place', ahead: (n: number) => (n === 0 ? 'You are next' : n === 1 ? '1 person ahead of you' : `${n} people ahead of you`),
+  about: (minutes: number) => (minutes === 0 ? 'Now' : `About ${minutes} min`), noTimeToday: 'No time left today. Ask at the desk.',
+  called: 'They are calling you. Come in now.', seated: 'You are in the chair. Enjoy.', leftQueue: 'You are no longer in the queue.',
+  leaveQueue: 'Leave the queue', keepOpen: 'Keep this page open. We do not send messages yet.',
+  estimate: 'This is an estimate and can change.',
 };

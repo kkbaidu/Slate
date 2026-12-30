@@ -1,0 +1,27 @@
+/* The dark queue board from the approved mock-up. */
+.board { background: #171210; color: #f8f2ee; }
+.board h2 { font-size: 22px; margin-bottom: 12px; }
+.board ul, .board ol { list-style: none; padding: 0; }
+.board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.board-head h1 { font-size: clamp(30px, 5vw, 52px); margin-right: auto; }
+.board-clock { font-family: var(--display); font-size: clamp(28px, 4vw, 44px); font-weight: 800; }
+.board-split { display: grid; gap: 22px; align-items: start; }
+.chairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.chairs li { position: relative; aspect-ratio: 3 / 4; border-radius: 24px; overflow: hidden; background: #241d1a; }
+.chairs img, .chairs i { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.chairs i { display: grid; place-items: center; font: 800 64px var(--display); font-style: normal; opacity: .4; }
+.chairs div { position: absolute; inset: auto 0 0 0; padding: 40px 14px 14px; background: linear-gradient(transparent, rgb(0 0 0 / .85)); color: #fff; }
+.chairs b { display: block; font-size: 20px; }
+.chairs span { display: block; font-size: 14px; }
+.chairs .free { color: #7fe0a1; font-weight: 800; }
+.board-join { display: flex; gap: 18px; align-items: center; background: #f8f2ee; color: #1b1512; border-radius: 26px; padding: 18px; }
+.board-join svg { flex: none; }
+.line { display: grid; gap: 10px; margin-bottom: 12px; }
+.line button, .line .nobody { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 14px 18px; border-radius: 22px; background: #241d1a; text-align: left; }
+.line li:first-child button { background: var(--accent); color: var(--on-accent); }
+.line .pos { font-family: var(--display); font-size: 30px; width: 38px; }
+.who-waits { flex: 1; min-width: 0; }
+.who-waits b, .who-waits small { display: block; }
+.who-waits small { opacity: .8; }
+.board .btn:not(.btn-primary) { background: #2b2320; color: #f8f2ee; }
+@media (min-width: 900px) { .board-split { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }

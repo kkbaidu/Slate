@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { allowedFrom } from '@slate/domain';
+import { allowedFrom, type Status } from '@slate/domain';
 import type pg from 'pg';
 import { asBusiness } from './client.ts';
 
@@ -133,7 +133,7 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
   }
 
   async function create(
-    input: NewBooking & { actor: string; status: 'held' | 'confirmed' | 'arrived'; holdMinutes: number | null; override: boolean },
+    input: NewBooking & { actor: string; status: 'held' | 'confirmed' | 'arrived' | 'in_service'; holdMinutes: number | null; override: boolean },
   ): Promise<Booked> {
     check(input.slots);
     const attempt = () => refusable(() => run(async (c) => {
@@ -175,7 +175,7 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
       }),
 
     /** Diary and walk-ins. `override` overlaps on purpose and records who did it. */
-    staffBook: (input: NewBooking & { actor: string; override?: boolean; status?: 'confirmed' | 'arrived' }): Promise<Booked> =>
+    staffBook: (input: NewBooking & { actor: string; override?: boolean; status?: 'confirmed' | 'arrived' | 'in_service' }): Promise<Booked> =>
       create({ ...input, status: input.status ?? 'confirmed', holdMinutes: null, override: input.override ?? false }),
 
     /**
@@ -248,6 +248,54 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
         if (!rowCount) throw new Refused('not_allowed');
         await c.query('UPDATE allocation SET active = false WHERE booking_id = $1', [bookingId]);
         await event(c, bookingId, clock(), actor, to);
+        return {};
+      }));
+    },
+
+    /**
+     * The shop day: arrived, started, finished. Finishing early gives the rest of the time back.
+     */
+    async progress(bookingId: string, to: 'arrived' | 'in_service' | 'completed', actor: string): Promise<Result> {
+      return refusable(() => run(async (c) => {
+        const { rowCount } = await c.query('UPDATE booking SET status = $2 WHERE id = $1 AND status = ANY($3)', [bookingId, to, allowedFrom(to)]);
+        if (!rowCount) throw new Refused('not_allowed');
+        const now = clock();
+        // Seated early: the booking moves to now, unless that would run into someone else.
+        if (to === 'in_service') {
+          await c.query('SAVEPOINT early');
+          try {
+            await c.query(
+              `UPDATE allocation a SET during = tstzrange(lower(a.during) - f.by, upper(a.during) - f.by)
+                 FROM (SELECT min(lower(during)) - date_trunc('minute', $2::timestamptz) AS by FROM allocation WHERE booking_id = $1 AND active) f
+                WHERE a.booking_id = $1 AND a.active AND f.by > interval '0'`,
+              [bookingId, now],
+            );
+          } catch (error) {
+            if (code(error) !== '23P01') throw error;
+            await c.query('ROLLBACK TO SAVEPOINT early');
+          }
+        }
+        if (to === 'completed') {
+          // Whole minutes, like seating: the next person can sit down straight away.
+          const done = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
+          await c.query('UPDATE allocation SET active = false WHERE booking_id = $1 AND lower(during) >= $2', [bookingId, done]);
+          await c.query(
+            'UPDATE allocation SET during = tstzrange(lower(during), $2) WHERE booking_id = $1 AND lower(during) < $2 AND upper(during) > $2',
+            [bookingId, done],
+          );
+        }
+        await event(c, bookingId, now, actor, to);
+        return {};
+      }));
+    },
+
+    /** Takes back a mistaken "arrived" or "start". */
+    async undo(bookingId: string, from: 'arrived' | 'in_service', actor: string): Promise<Result> {
+      const to: Status = from === 'arrived' ? 'confirmed' : 'arrived';
+      return refusable(() => run(async (c) => {
+        const { rowCount } = await c.query('UPDATE booking SET status = $2 WHERE id = $1 AND status = $3', [bookingId, to, from]);
+        if (!rowCount) throw new Refused('not_allowed');
+        await event(c, bookingId, clock(), actor, 'undone', { from, to });
         return {};
       }));
     },

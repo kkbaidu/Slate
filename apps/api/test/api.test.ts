@@ -66,7 +66,7 @@ beforeAll(async () => {
   admin = adminPool('slate_api');
   app = connect(localDatabase('slate_api'), 'slate_app');
   signIn = connect(localDatabase('slate_api'), 'slate_auth');
-  api = createApp({ auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN, rateLimit: false }), app, signIn, origin: ORIGIN, storage: diskStorage(uploads) });
+  api = createApp({ auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN, rateLimit: false }), app, signIn, origin: ORIGIN, storage: diskStorage(uploads), notesKey: randomBytes(32) });
 
   for (const [business, person, someone, slug] of [[mine, kojo, client, 'mine'], [theirs, randomUUID(), theirClient, 'theirs']] as const) {
     const branch = randomUUID();
@@ -136,7 +136,7 @@ describe('who gets in', () => {
   });
 
   it('limits repeated password guesses', async () => {
-    const limited = createApp({ auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN }), app, signIn, origin: ORIGIN, storage: diskStorage(uploads) });
+    const limited = createApp({ auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN }), app, signIn, origin: ORIGIN, storage: diskStorage(uploads), notesKey: randomBytes(32) });
     const call = browser(() => limited);
     const statuses = [];
     for (let i = 0; i < 6; i++) statuses.push((await call('/api/auth/sign-in/email', { email: 'desk@example.test', password: 'wrong-password-here' })).status);

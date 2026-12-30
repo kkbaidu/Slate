@@ -25,6 +25,8 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
 export interface Notice {
   message: string;
   undo?: () => void;
+  /** One other thing to offer, such as doing it anyway. */
+  action?: { label: string; run: () => void };
 }
 
 /** Undo instead of "are you sure". */
@@ -34,12 +36,13 @@ export function useToast() {
   const show = useCallback((next: Notice) => {
     clearTimeout(timer.current);
     setNotice(next);
-    timer.current = setTimeout(() => setNotice(null), next.undo ? 6000 : 3000);
+    timer.current = setTimeout(() => setNotice(null), next.undo || next.action ? 6000 : 3000);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   const element = (
     <div className="toast" role="status" aria-live="polite">
       {notice && <span>{notice.message}</span>}
+      {notice?.action && <button type="button" onClick={() => { setNotice(null); notice.action!.run(); }}>{notice.action.label}</button>}
       {notice?.undo && <button type="button" onClick={() => { setNotice(null); notice.undo!(); }}>Undo</button>}
     </div>
   );

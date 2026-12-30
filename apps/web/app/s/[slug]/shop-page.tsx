@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { MapPinIcon, PhoneIcon, ShareNetworkIcon } from '@phosphor-icons/react';
 import { formatCedis } from '@slate/domain';
 import { BookBar, Card, Chip, duration, IconButton, Pills, ServiceCard, useToast } from '@slate/ui';
@@ -100,6 +101,7 @@ export function ShopPage({ shop }: { shop: ShopData }) {
               ))}
             </dl>
             <p className="muted mt-3 text-sm">{copy.freeToChange(shop.cancelNoticeHours)}</p>
+            {shop.queue && <Link className="btn mt-3" href={`/s/${shop.slug}/queue`}>{copy.joinQueue}</Link>}
           </Card>
         </aside>
       </div>

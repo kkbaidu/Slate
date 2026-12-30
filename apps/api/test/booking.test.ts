@@ -72,7 +72,7 @@ beforeAll(async () => {
   signIn = connect(localDatabase('slate_booking'), 'slate_auth');
   const storage = diskStorage(mkdtempSync(join(tmpdir(), 'slate-booking-')));
   const auth = makeAuth(signIn, { secret: SECRET, origin: ORIGIN, rateLimit: false });
-  api = createApp({ auth, app, signIn, origin: ORIGIN, storage, clock: () => new Date(now) });
+  api = createApp({ auth, app, signIn, origin: ORIGIN, storage, clock: () => new Date(now), notesKey: randomBytes(32) });
 
   for (const [id, slug] of [[mine, 'mine'], [theirs, 'theirs']] as const) {
     await admin.query('INSERT INTO business (id, name, slug) VALUES ($1, $2, $2)', [id, slug]);

@@ -1,0 +1,48 @@
+.diary-grid { flex: 1; min-height: 420px; height: calc(100dvh - 290px); background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+.diary-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.diary-head h1 { font-size: 26px; margin-right: auto; }
+.strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.strip .chip { flex: none; }
+.who button { display: flex; align-items: center; gap: 8px; flex: none; min-height: 48px; padding: 4px 16px 4px 5px; border-radius: 999px; background: var(--card); font-weight: 700; }
+.who button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.who img, .who .avatar, .ec .avatar { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; background: var(--tint); color: var(--ink); display: grid; place-items: center; font-style: normal; flex: none; }
+.ec-event.ev .state { display: block; font-weight: 800; font-size: 12px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }
+.facts dt { color: var(--soft); }
+.facts dd { margin: 0; font-weight: 700; text-align: right; }
+.sheet .chip-btn { background: var(--tint); }
+.chip-btn { min-height: 44px; padding: 0 16px; border-radius: 999px; font-weight: 700; background: var(--card); }
+.chip-btn[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- EventCalendar, dressed as the mock-up ---------- */
+.ec{--ec-bg-color:var(--card);--ec-text-color:var(--ink);--ec-border-color:var(--line);--ec-today-bg-color:var(--card);--ec-now-indicator-color:var(--accent);--ec-event-col-gap:10px;--ec-selected-color:var(--ink);-webkit-tap-highlight-color:transparent;font-size:14px}
+.ec-toolbar{display:none}
+.ec-main{border:0}
+.ec-col-head{padding:12px;font-weight:700;justify-content:flex-start;text-align:left}
+.ec-col-head>*{display:flex;align-items:center;gap:10px;min-width:0}
+.ec-col-head img,.ec-col-head .avatar{width:40px;height:40px;border-radius:50%;object-fit:cover}
+.ec-col-head small{display:block;font-weight:500;color:var(--soft);font-size:13px;white-space:nowrap}
+.ec-sidebar{font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+
+.ec-event.ev{border-radius:14px;margin-inline-start:5px;padding:6px 10px;background:color-mix(in srgb,var(--c) 17%,var(--card));border:0;border-left:5px solid var(--c);color:var(--ink);font-size:13px;line-height:1.25;box-shadow:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ec-event.ev b{display:flex;gap:5px;align-items:center;font-size:14px;white-space:nowrap}
+.ec-event.ev .what{display:block;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ec-event.ev-completed{opacity:.55}
+.ec-event.ev-no_show{opacity:.5;text-decoration:line-through}
+.ec-event.ev-in_service{background:color-mix(in srgb,var(--c) 38%,var(--card))}
+.ec-event.ev-in_service .what{color:var(--ink)}
+.ec-event.ev-override{outline:2px dashed var(--ink);outline-offset:-3px;box-shadow:var(--shadow)}
+.ec-event.ec-preview,.ec-event.ec-selected{box-shadow:0 18px 34px -10px rgb(0 0 0/.35);z-index:8}
+.ec-event .gap{position:absolute;left:0;right:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--card) 75%,transparent) 0 6px,transparent 6px 12px);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--soft);pointer-events:none;text-align:center}
+/* The mock-up's time pill on the now line. */
+.ec-now-indicator{z-index:5}
+.ec .ec-now-indicator::after{content:var(--now-label,'');position:absolute;right:100%;margin-right:2px;top:-10px;background:var(--accent);color:var(--on-accent);font:700 12px/20px var(--text);font-variant-numeric:tabular-nums;border-radius:999px;padding:0 6px}
+.ec-col-head small{overflow:hidden;text-overflow:ellipsis}
+.ec-col-head span{min-width:0}
+/* A handle a finger can find. */
+@media (pointer:coarse){
+  .ec .ec-event.ev .ec-resizer{block-size:24px;min-block-size:24px}
+  .ec-event.ec-selected .ec-resizer::after{content:'';position:absolute;left:50%;bottom:3px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:var(--ink)}
+}
+

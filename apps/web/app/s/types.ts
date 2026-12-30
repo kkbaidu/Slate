@@ -1,4 +1,6 @@
 export interface ShopData {
+  /** Whether the walk-in queue can be joined by phone. */
+  queue: boolean;
   name: string; slug: string; description: string; sample: boolean; accent: string; cover: string | null;
   address: string; phone: string; timeZone: string; cancelNoticeHours: number; holdMinutes: number;
   services: { id: string; name: string; category: string; price: number; minutes: number; photo: string | null;
