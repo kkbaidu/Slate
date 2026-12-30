@@ -8,6 +8,7 @@ import { Hono } from 'hono';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { Env, Guard } from './guard.ts';
+import type { Money } from './money.ts';
 import { chairsAndPeople, theLine, waitMinutes } from './line.ts';
 import { basket, loadShop, offers, photoUrl, today, type Shop } from './shop.ts';
 
@@ -30,7 +31,7 @@ const NOBODY = '00000000-0000-0000-0000-000000000000';
 const instant = (shop: Shop, date: string, time: string) =>
   time === '00:00' ? dayRange(date, shop.branch.timeZone).start : hoursToRange(date, { from: '00:00', to: time }, shop.branch.timeZone)!.end;
 
-export function dayApi({ app: db, guard, clock }: { app: pg.Pool; guard: Guard; clock: () => Date }) {
+export function dayApi({ app: db, guard, clock, money }: { app: pg.Pool; guard: Guard; clock: () => Date; money: Money }) {
   const { needs } = guard;
   const api = new Hono<Env>();
   const shopOf = (businessId: string) => loadShop(db, businessId);
@@ -93,9 +94,12 @@ export function dayApi({ app: db, guard, clock }: { app: pg.Pool; guard: Guard; 
     const rows = await query<{
       id: string; status: string; override: boolean; online: boolean; personId: string; client: string | null; clientId: string | null;
       phone: string | null; price: number; services: string[] | null; parts: { start: number; end: number }[];
+      deposit: { amount: number; status: string; method: string; reference: string } | null;
     }>(businessId,
       `SELECT b.id, b.status, b.override, a.subject_id AS "personId", coalesce(b.client_name, c.name) AS client, b.client_id AS "clientId",
               CASE WHEN $4 THEN c.phone END AS phone, b.price_pesewas AS price,
+              (SELECT json_build_object('amount', p.amount_pesewas, 'status', p.status, 'method', p.method, 'reference', p.reference)
+                 FROM payment p WHERE p.booking_id = b.id) AS deposit,
               EXISTS (SELECT 1 FROM booking_event e WHERE e.booking_id = b.id AND e.actor = 'online') AS online,
               (SELECT array_agg(name ORDER BY position) FROM booking_item i WHERE i.booking_id = b.id) AS services,
               json_agg(json_build_object('start', extract(epoch FROM lower(a.during)) * 1000, 'end', extract(epoch FROM upper(a.during)) * 1000)
@@ -105,10 +109,11 @@ export function dayApi({ app: db, guard, clock }: { app: pg.Pool; guard: Guard; 
          JOIN subject s ON s.id = a.subject_id AND s.kind = 'staff'
          LEFT JOIN client c ON c.id = b.client_id
         WHERE (a.active OR b.status = 'completed') AND b.status NOT IN ('held', 'expired', 'cancelled')
+          AND NOT (b.status = 'awaiting_deposit' AND coalesce(b.hold_expires_at <= $5, false))
           AND a.during && tstzrange($1, $2) AND ($3::uuid IS NULL OR a.subject_id = $3)
         GROUP BY b.id, a.subject_id, c.id
         ORDER BY min(lower(a.during)), b.id`,
-      [new Date(instant(shop, from, '00:00')), new Date(instant(shop, addDays(from, count), '00:00')), own, can(role, 'client.contact')],
+      [new Date(instant(shop, from, '00:00')), new Date(instant(shop, addDays(from, count), '00:00')), own, can(role, 'client.contact'), now],
     );
 
     const local = (at: number) => localParts(at, timeZone);
@@ -121,7 +126,7 @@ export function dayApi({ app: db, guard, clock }: { app: pg.Pool; guard: Guard; 
       }
       return {
         id: r.id, status: r.status, override: r.override, online: r.online, personId: r.personId, client: r.client, clientId: r.clientId,
-        phone: r.phone, price: r.price, services: r.services ?? [], date: local(start).date, time: local(start).time,
+        phone: r.phone, price: r.price, deposit: r.deposit, services: r.services ?? [], date: local(start).date, time: local(start).time,
         endTime: local(end).time, minutes: (end - start) / 60_000, gaps,
       };
     });
@@ -215,6 +220,8 @@ export function dayApi({ app: db, guard, clock }: { app: pg.Pool; guard: Guard; 
     if (!(await mine(c, id))) return c.json({ error: 'not_found' }, 404);
     const service = bookingService(db, businessId, clock);
     const result = to === 'cancelled' || to === 'no_show' ? await service.release(id, to, userId) : await service.progress(id, to, userId);
+    // The shop cancelling always gives the deposit back. A no-show loses it.
+    if (result.ok && to === 'cancelled') await money.cancelled(businessId, id, 'shop');
     return result.ok ? c.json({}) : c.json({ error: 'not_allowed' }, 409);
   });
 
@@ -225,6 +232,16 @@ export function dayApi({ app: db, guard, clock }: { app: pg.Pool; guard: Guard; 
     if (!(await mine(c, id))) return c.json({ error: 'not_found' }, 404);
     const result = await bookingService(db, c.var.member.businessId, clock).undo(id, input.data.from, c.var.member.userId);
     return result.ok ? c.json({}) : c.json({ error: 'not_allowed' }, 409);
+  });
+
+  /** Staff saw the MoMo transfer arrive. */
+  api.post('/bookings/:id/deposit', needs('booking.manage'), async (c) => {
+    const id = z.uuid().safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'not_found' }, 404);
+    const { businessId, userId } = c.var.member;
+    const payment = await money.byBooking(businessId, id.data);
+    if (!payment || payment.method !== 'momo' || payment.status !== 'pending') return c.json({ error: 'not_allowed' }, 409);
+    return c.json({ outcome: await money.received(businessId, payment, userId) });
   });
 
   api.post('/bookings/:id/move', needs('booking.manage'), async (c) => {

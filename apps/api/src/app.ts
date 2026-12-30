@@ -1,4 +1,4 @@
-import { type Storage } from '@slate/adapters';
+import { paystack, type Paystack, type Storage } from '@slate/adapters';
 import { asBusiness } from '@slate/db';
 import { can, needsSecondFactor } from '@slate/domain';
 import { Hono } from 'hono';
@@ -8,6 +8,8 @@ import type { Auth } from './auth.ts';
 import { clientsApi } from './clients.ts';
 import { dayApi } from './day.ts';
 import { guard } from './guard.ts';
+import { moneyApi, moneyService, webhookApi } from './money.ts';
+import { reportsApi } from './reports.ts';
 import { noteBox } from './notes.ts';
 import { publicApi } from './public.ts';
 import { setupApi } from './setup.ts';
@@ -26,9 +28,19 @@ export interface Deps {
   /** 32 bytes. Client notes are unreadable without it. */
   notesKey: Buffer;
   clock?: () => Date;
+  pay?: Paystack;
+  /** Whether texts can be sent, so the customer pages promise only what will happen. */
+  texts?: boolean;
+  payEmailDomain?: string;
+  allowLiveKeys?: boolean;
 }
 
-export function createApp({ auth, app: db, signIn, origin, storage, notesKey, clock = () => new Date() }: Deps) {
+export function createApp({
+  auth, app: db, signIn, origin, storage, notesKey, clock = () => new Date(), pay = paystack(), texts = false,
+  payEmailDomain = 'customers.invalid', allowLiveKeys = false,
+}: Deps) {
+  const box = noteBox(notesKey);
+  const money = moneyService({ app: db, box, pay, clock, emailDomain: payEmailDomain });
   const checks = guard(auth, signIn, origin);
   const { member, needs } = checks;
 
@@ -40,10 +52,13 @@ export function createApp({ auth, app: db, signIn, origin, storage, notesKey, cl
     c.header('Cache-Control', photo ? 'public, max-age=31536000, immutable' : 'no-store');
   });
   api.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw));
-  api.route('/public', publicApi({ app: db, clock }));
+  api.route('/public', publicApi({ app: db, clock, money, origin, texts }));
+  api.route('/webhooks', webhookApi({ app: db, money, clock }));
+  api.route('/money', moneyApi({ money, guard: checks, box, origin, allowLiveKeys, texts, clock }));
+  api.route('/reports', reportsApi({ app: db, guard: checks, clock }));
   api.route('/setup', setupApi({ app: db, storage, guard: checks }));
-  api.route('/day', dayApi({ app: db, guard: checks, clock }));
-  api.route('/clients', clientsApi({ app: db, guard: checks, notes: noteBox(notesKey) }));
+  api.route('/day', dayApi({ app: db, guard: checks, clock, money }));
+  api.route('/clients', clientsApi({ app: db, guard: checks, notes: box }));
 
   // Shop photos are public. Names are random and never reused.
   api.get('/photos/:owner/:file', async (c) => {

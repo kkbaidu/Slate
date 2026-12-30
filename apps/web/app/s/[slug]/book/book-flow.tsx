@@ -32,6 +32,8 @@ export function BookFlow({ shop, services }: { shop: ShopData; services: string[
   const picked = extras.filter((a) => addOns.includes(a.id));
   const price = [...chosen, ...picked].reduce((t, x) => t + x.price, 0);
   const minutes = [...chosen, ...picked].reduce((t, x) => t + x.minutes, 0);
+  const deposit = held ? (shop.takesDeposits ? held.booking.asked : 0)
+    : chosen.reduce((t, s) => t + s.deposit, 0);
   const able = shop.people.filter((p) => services.every((s) => p.serviceIds.includes(s)));
   const base = `/public/${shop.slug}`;
   const say = useCallback((status: number) => show({ message: status === 429 ? copy.busy : status === 409 ? copy.taken : copy.offline }), [show]);
@@ -101,8 +103,8 @@ export function BookFlow({ shop, services }: { shop: ShopData; services: string[
             <Field label={copy.phone} name="phone" type="tel" autoComplete="tel" placeholder="024 000 0000" error={error?.field === 'phone' ? error.message : undefined} />
             {/* People never see this; form-filling robots fill it in. */}
             <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px]" />
-            <Button type="submit" variant="primary" block disabled={busy}>{copy.confirm}</Button>
-            <p className="muted text-sm">{copy.payAtShop}</p>
+            <Button type="submit" variant="primary" block disabled={busy}>{deposit ? copy.confirmAndPay : copy.confirm}</Button>
+            <p className="muted text-sm">{deposit ? copy.payNext(formatCedis(deposit)) : copy.payAtShop}</p>
           </form>
         ) : (
           <div className="grid min-w-0 content-start gap-4">
@@ -142,6 +144,7 @@ export function BookFlow({ shop, services }: { shop: ShopData; services: string[
               <b className="num">{when ? inShop(shop, when, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : copy.pickTime}</b></div>
           </div>
           <div className="flex justify-between pt-3 text-lg font-bold"><span>{copy.total}</span><span className="num">{formatCedis(price)}</span></div>
+          {deposit > 0 && <div className="flex justify-between font-bold"><span>{copy.depositNow}</span><span className="num">{formatCedis(deposit)}</span></div>}
           <p className="muted text-sm">{duration(minutes)}</p>
         </Card>
       </div>

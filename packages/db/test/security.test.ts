@@ -38,6 +38,9 @@ async function seed(businessId: string, name: string) {
   await q(`INSERT INTO queue_entry (business_id, branch_id, name) VALUES ($1, $2, 'Walk-in')`, [businessId, branch]);
   await q(`INSERT INTO booking_event (business_id, booking_id, at, actor, kind) VALUES ($1, $2, now(), 'a', 'confirmed')`, [businessId, booking]);
   await q(`INSERT INTO audit_event (business_id, actor, action) VALUES ($1, 'a', 'created')`, [businessId]);
+  await q('INSERT INTO payment_account (business_id) VALUES ($1)', [businessId]);
+  await q(`INSERT INTO payment (business_id, booking_id, reference, method, amount_pesewas) VALUES ($1, $2, $3, 'momo', 100)`, [businessId, booking, name]);
+  await q(`INSERT INTO message (business_id, kind, to_phone, body, dedupe_key, send_after, segments) VALUES ($1, 'booked', '1', 'x', 'k', now(), 1)`, [businessId]);
 }
 
 beforeAll(async () => {
@@ -61,7 +64,7 @@ describe('one business cannot reach another', () => {
   });
 
   it('has row-level security forced, with a policy, on every tenant table', async () => {
-    expect(tables).toHaveLength(22);
+    expect(tables).toHaveLength(25);
     const { rows } = await admin.query(
       `SELECT c.relname FROM pg_class c WHERE c.relname = ANY($1) AND c.relrowsecurity AND c.relforcerowsecurity
           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid)`, [tables]);

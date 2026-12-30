@@ -183,7 +183,16 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
      * A late payment tries to take the same time again; "taken" means offer
      * another time or refund.
      */
-    async confirm(bookingId: string, actor: string, record?: AlsoWrite): Promise<Result> {
+    confirm(bookingId: string, actor: string, record?: AlsoWrite): Promise<Result> {
+      return this.advance(bookingId, actor, 'confirmed', null, record);
+    },
+
+    /** The time stays held while the customer pays the deposit. */
+    awaitDeposit(bookingId: string, holdMinutes: number, record?: AlsoWrite): Promise<Result> {
+      return this.advance(bookingId, 'customer', 'awaiting_deposit', holdMinutes, record);
+    },
+
+    async advance(bookingId: string, actor: string, to: 'confirmed' | 'awaiting_deposit', holdMinutes: number | null, record?: AlsoWrite): Promise<Result> {
       const { rows } = await run((c) => c.query(
         `SELECT subject_id AS "subjectId", lower(during) AS start, upper(during) AS end FROM allocation WHERE booking_id = $1`,
         [bookingId],
@@ -194,18 +203,19 @@ export function bookingService(pool: pg.Pool, businessId: string, clock: () => D
         const found = await c.query('SELECT status, override FROM booking WHERE id = $1 FOR UPDATE', [bookingId]);
         const booking = found.rows[0];
         if (!booking) throw new Refused('not_found');
-        if (booking.status === 'confirmed') return {};
+        if (booking.status === to) return {};
         const now = clock();
         if (booking.status === 'expired') {
           await releaseExpired(c, slots, now, bookingId);
           if (!booking.override) await refuseOverOverride(c, slots, bookingId);
           await c.query('UPDATE allocation SET active = true WHERE booking_id = $1', [bookingId]);
-        } else if (!allowedFrom('confirmed').includes(booking.status)) {
+        } else if (!allowedFrom(to).includes(booking.status)) {
           throw new Refused('not_allowed');
         }
         // A hold past its time but not yet released still owns the slot, so it can confirm.
-        await c.query(`UPDATE booking SET status = 'confirmed', hold_expires_at = NULL WHERE id = $1`, [bookingId]);
-        await event(c, bookingId, now, actor, 'confirmed', booking.status === 'expired' ? { late: true } : {});
+        const expires = holdMinutes === null ? null : new Date(now.getTime() + holdMinutes * 60_000);
+        await c.query('UPDATE booking SET status = $2, hold_expires_at = $3 WHERE id = $1', [bookingId, to, expires]);
+        await event(c, bookingId, now, actor, to, booking.status === 'expired' ? { late: true } : {});
         await record?.(c, bookingId);
         return {};
       }));

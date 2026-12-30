@@ -1,5 +1,5 @@
 /**
- * The tables of section 6 of the plan. Money and message tables arrive with Phase 4.
+ * The tables of section 6 of the plan.
  * The no-overlap constraint, row-level security and grants are hand-written SQL in ../migrations.
  */
 import { sql } from 'drizzle-orm';
@@ -310,6 +310,61 @@ export const auditEvent = pgTable('audit_event', {
   action: text('action').notNull(),
   data: jsonb('data').notNull().default({}),
 });
+
+/* ---------- money and messages ---------- */
+/** How a shop takes deposits. The keys are the shop's own and are stored encrypted. */
+export const paymentAccount = pgTable('payment_account', {
+  businessId: businessId().primaryKey(),
+  secretKey: text('secret_key'),
+  signingSecret: text('signing_secret'),
+  /** The last characters of the secret key, so the owner can tell which one is saved. */
+  keyHint: text('key_hint'),
+  momoNumber: text('momo_number'),
+  momoName: text('momo_name'),
+});
+
+export const payment = pgTable('payment', {
+  id: id(),
+  businessId: businessId(),
+  bookingId: uuid('booking_id').notNull(),
+  /** Quoted by the customer or sent back by the provider. */
+  reference: text('reference').notNull().unique(),
+  method: text('method', { enum: ['paystack', 'momo'] }).notNull(),
+  amountPesewas: money('amount_pesewas').notNull(),
+  status: text('status', { enum: ['pending', 'paid', 'refund_due', 'refunding', 'refunded'] }).notNull().default('pending'),
+  checkoutUrl: text('checkout_url'),
+  /** Who confirmed a MoMo transfer by hand. */
+  confirmedBy: text('confirmed_by'),
+  createdAt: createdAt(),
+  paidAt: at('paid_at'),
+}, (t) => [
+  unique().on(t.businessId, t.bookingId),
+  bookingRef([t.bookingId, t.businessId]),
+  check('payment_shape', sql`${t.amountPesewas} > 0 AND ${t.method} IN ('paystack', 'momo') AND ${t.status} IN ('pending', 'paid', 'refund_due', 'refunding', 'refunded')`),
+]);
+
+/** Texts waiting to go and texts gone. A row is claimed before sending, so a retry never sends twice. */
+export const message = pgTable('message', {
+  id: id(),
+  businessId: businessId(),
+  bookingId: uuid('booking_id'),
+  kind: text('kind').notNull(),
+  toPhone: text('to_phone').notNull(),
+  body: text('body').notNull(),
+  /** The appointment time the text speaks of. */
+  aboutAt: at('about_at'),
+  dedupeKey: text('dedupe_key').notNull(),
+  sendAfter: at('send_after').notNull(),
+  status: text('status', { enum: ['pending', 'sending', 'sent', 'failed', 'skipped'] }).notNull().default('pending'),
+  attempts: smallint('attempts').notNull().default(0),
+  segments: smallint('segments').notNull(),
+  providerRef: text('provider_ref'),
+  createdAt: createdAt(),
+  sentAt: at('sent_at'),
+}, (t) => [
+  unique().on(t.businessId, t.dedupeKey),
+  index('message_due').on(t.sendAfter).where(sql`${t.status} = 'pending'`),
+]);
 
 /* ---------- sign-in: Better Auth's tables. Property names are the field names it expects. ---------- */
 const textId = () => text('id').primaryKey();

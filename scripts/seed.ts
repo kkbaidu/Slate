@@ -57,7 +57,9 @@ export async function seed(database: string) {
     await addAccount(make, { businessId: business, role: 'owner', name: 'Akosua', email: emails.owner, password });
     await addAccount(make, { businessId: business, role: 'front_desk', name: 'Efua', email: emails.desk, password });
     await addAccount(make, { businessId: business, role: 'staff', name: 'Kojo', email: emails.staff, password, subjectId: kojo });
-    return { emails, password, slug };
+    const manager = `manager-${tag}@sample.test`;
+    await addAccount(make, { businessId: business, role: 'manager', name: 'Abena', email: manager, password });
+    return { emails: { ...emails, manager }, password, slug };
   } finally {
     await Promise.all([admin.end(), app.end(), signIn.end()]);
   }

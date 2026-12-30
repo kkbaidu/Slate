@@ -1,8 +1,8 @@
 # Slate (working name)
 
-Booking and scheduling for salons and barbershops in Ghana. **Phase 3, the shop day:** online booking
-from Phase 2, plus the diary, walk-ins, the queue, check-in, client notes, and reading the diary
-offline. There are no payments or messages yet.
+Booking and scheduling for salons and barbershops in Ghana. **Phase 4, money and messages:** online
+booking, the shop day from Phase 3, deposits, text reminders and the owner's view. Deposits and texts
+have only run against stand-ins: no Paystack or SMS account has been connected yet.
 
 - Plan: [docs/01-booking-planning-and-architecture.md](docs/01-booking-planning-and-architecture.md)
 - Approved mock-ups: [docs/mockups/](docs/mockups/)
@@ -46,6 +46,19 @@ When the desk turns joining on, customers join the queue at `/s/<your page addre
 
 The diary opens without a connection only in the built app, not under `pnpm dev`. Client notes are
 encrypted with `.pg/notes-key` in development and `NOTES_KEY` elsewhere. Losing the key loses the notes.
+
+## Deposits and texts
+
+The owner saves a Paystack **test** key or a MoMo number at `/money`, and sets a deposit per service.
+`/owner` shows takings, deposits held and refunds to make.
+
+| Setting | For |
+|---|---|
+| `ARKESEL_API_KEY`, `SMS_SENDER` | Real texts. Without both, development writes them to `.pg/sms.log` |
+| `PAYMENT_EMAIL_DOMAIN` | A domain you own, for the placeholder email Paystack requires |
+| `ALLOW_LIVE_KEYS=yes` | Accept live Paystack keys. Leave unset until launch |
+
+Set these in your own terminal. Never commit them.
 
 ## Demos
 
