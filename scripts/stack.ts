@@ -15,6 +15,13 @@ export function localSecret() {
   return readFileSync(file, 'utf8');
 }
 
+/** Encrypts client notes in development. Losing the file makes them unreadable. */
+function localNotesKey() {
+  const file = `${root}.pg/notes-key`;
+  if (!existsSync(file)) writeFileSync(file, randomBytes(32).toString('base64'), { mode: 0o600 });
+  return Buffer.from(readFileSync(file, 'utf8'), 'base64');
+}
+
 export async function runStack(options: {
   database: string; webPort: number; apiPort: number; web: 'dev' | 'start'; rateLimit?: boolean;
   prepare: () => Promise<void>;
@@ -22,7 +29,7 @@ export async function runStack(options: {
   const stopPostgres = await startPostgres();
   await options.prepare();
   const api = startApi({
-    database: options.database, secret: localSecret(), origin: `http://localhost:${options.webPort}`,
+    database: options.database, secret: localSecret(), notesKey: localNotesKey(), origin: `http://localhost:${options.webPort}`,
     port: options.apiPort, rateLimit: options.rateLimit,
   });
   // Next itself, not through pnpm, so stopping the stack really stops it.

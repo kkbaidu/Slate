@@ -5,7 +5,10 @@ import { Hono } from 'hono';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { Auth } from './auth.ts';
+import { clientsApi } from './clients.ts';
+import { dayApi } from './day.ts';
 import { guard } from './guard.ts';
+import { noteBox } from './notes.ts';
 import { publicApi } from './public.ts';
 import { setupApi } from './setup.ts';
 
@@ -20,10 +23,12 @@ export interface Deps {
   /** Where the browser sees the app. */
   origin: string;
   storage: Storage;
+  /** 32 bytes. Client notes are unreadable without it. */
+  notesKey: Buffer;
   clock?: () => Date;
 }
 
-export function createApp({ auth, app: db, signIn, origin, storage, clock = () => new Date() }: Deps) {
+export function createApp({ auth, app: db, signIn, origin, storage, notesKey, clock = () => new Date() }: Deps) {
   const checks = guard(auth, signIn, origin);
   const { member, needs } = checks;
 
@@ -37,6 +42,8 @@ export function createApp({ auth, app: db, signIn, origin, storage, clock = () =
   api.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw));
   api.route('/public', publicApi({ app: db, clock }));
   api.route('/setup', setupApi({ app: db, storage, guard: checks }));
+  api.route('/day', dayApi({ app: db, guard: checks, clock }));
+  api.route('/clients', clientsApi({ app: db, guard: checks, notes: noteBox(notesKey) }));
 
   // Shop photos are public. Names are random and never reused.
   api.get('/photos/:owner/:file', async (c) => {
@@ -86,17 +93,6 @@ export function createApp({ auth, app: db, signIn, origin, storage, clock = () =
         [date.data, onlyOwn ? (subjectId ?? '00000000-0000-0000-0000-000000000000') : null, can(role, 'client.contact')],
       )).rows);
     return c.json({ bookings });
-  });
-
-  api.get('/clients/:id/notes', needs('client.notes'), async (c) => {
-    const id = z.uuid().safeParse(c.req.param('id'));
-    if (!id.success) return c.json({ error: 'not_found' }, 404);
-    const notes = await asBusiness(db, c.var.member.businessId, async (q) => {
-      // Row-level security hides another business's client, so it reads as missing.
-      if (!(await q.query('SELECT 1 FROM client WHERE id = $1', [id.data])).rowCount) return null;
-      return (await q.query('SELECT body, created_at AS "createdAt" FROM client_note WHERE client_id = $1 ORDER BY created_at', [id.data])).rows;
-    });
-    return notes ? c.json({ notes }) : c.json({ error: 'not_found' }, 404);
   });
 
   api.onError((error, c) => {

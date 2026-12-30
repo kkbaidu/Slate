@@ -10,6 +10,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type pg from 'pg';
 import { z } from 'zod';
+import { theLine, waitMinutes } from './line.ts';
 import { basket, loadShop, offers, photoUrl, today, whoCan, type Shop } from './shop.ts';
 
 /** How far ahead one request looks. The customer page asks for two weeks at a time. */
@@ -20,6 +21,9 @@ const MAX_HOLDS = 30;
 const MAX_PER_PHONE = 3;
 /** New holds per shop per minute. */
 const HOLDS_A_MINUTE = 60;
+/** People waiting at once, and new joins per shop per minute. */
+const MAX_WAITING = 30;
+const JOINS_A_MINUTE = 20;
 
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const ids = z.array(z.uuid()).max(10);
@@ -30,6 +34,10 @@ const Times = z.object({ services: ids.min(1), addOns: ids.default([]), person: 
 const Hold = z.object({ token, services: ids.min(1), addOns: ids.default([]), person, start: z.number().int() });
 const Confirm = z.object({ token, name: z.string().trim().min(1).max(80), phone: z.string().max(40), website: z.string().max(0).optional() });
 const Manage = z.object({ token });
+const Join = z.object({
+  token, name: z.string().trim().min(1).max(80), phone: z.string().max(40), serviceId: z.uuid(),
+  personId: z.uuid().nullable().default(null), website: z.string().max(0).optional(),
+});
 const Move = z.object({ token, start: z.number().int(), person: person.optional() });
 const MoveTimes = z.object({ token, person: person.optional(), from: z.iso.date().optional() });
 
@@ -128,6 +136,7 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
   api.get('/:slug', async (c) => {
     const shop = await open(c);
     if (!shop) return c.json({ error: 'not_found' }, 404);
+    const queue = await queueIsOpen(shop);
     const offered = shop.services.filter((s) => whoCan(shop, [s.id]).length);
     // The shop is open when anyone is working.
     const hours = [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
@@ -137,7 +146,7 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
         : { weekday, from: null, to: null };
     });
     return c.json({
-      name: shop.name, slug: shop.slug, description: shop.description, sample: shop.sample, accent: shop.accent,
+      queue, name: shop.name, slug: shop.slug, description: shop.description, sample: shop.sample, accent: shop.accent,
       cover: photoUrl(shop.cover), address: shop.branch.address, phone: shop.branch.phone, timeZone: shop.branch.timeZone,
       cancelNoticeHours: shop.branch.cancelNoticeHours, holdMinutes: shop.branch.holdMinutes,
       services: offered.map((s) => ({
@@ -288,6 +297,104 @@ export function publicApi({ app: db, clock }: { app: pg.Pool; clock: () => Date 
       if (result.ok) return c.json({ booking: view((await find(shop, input.token))!) });
     }
     return c.json({ error: 'taken' }, 409);
+  });
+
+  /* ---------- the walk-in queue ---------- */
+
+  const queueIsOpen = async (shop: Shop) => asBusiness(db, shop.businessId, async (q) =>
+    (await q.query('SELECT queue_open AS open FROM branch WHERE id = $1', [shop.branch.id])).rows[0].open as boolean);
+
+  api.get('/:slug/queue', async (c) => {
+    const shop = await open(c);
+    if (!shop) return c.json({ error: 'not_found' }, 404);
+    const line = await theLine(db, shop, clock());
+    return c.json({
+      name: shop.name, slug: shop.slug, accent: shop.accent, sample: shop.sample, open: await queueIsOpen(shop), waiting: line.length,
+      services: shop.services.filter((s) => whoCan(shop, [s.id]).length)
+        .map((s) => ({ id: s.id, name: s.name, price: s.price, minutes: s.steps.reduce((t, x) => t + x.minutes, 0) })),
+      people: shop.people.filter((p) => p.serviceIds.length).map((p) => ({ id: p.id, name: p.name, serviceIds: p.serviceIds })),
+    });
+  });
+
+  /** A visitor's own place, found by the secret in their link. Nothing about anyone else. */
+  async function place(shop: Shop, secret: string) {
+    const [row] = await asBusiness(db, shop.businessId, async (q) =>
+      (await q.query('SELECT id, name, status FROM queue_entry WHERE token_hash = $1', [hashed(secret)])).rows);
+    if (!row) return null;
+    const now = clock();
+    const line = await theLine(db, shop, now);
+    const at = line.findIndex((e) => e.id === row.id);
+    const entry = line[at];
+    return {
+      name: row.name as string,
+      // Yesterday's place is gone.
+      status: (row.status === 'waiting' || row.status === 'called') && !entry ? 'left' : (row.status as string),
+      ahead: entry ? at : null,
+      wait: entry ? waitMinutes(entry.turn, now) : null,
+      person: shop.people.find((p) => p.id === entry?.turn.personId)?.name ?? null,
+    };
+  }
+
+  const joins = new Map<string, number[]>();
+
+  api.post('/:slug/queue/join', async (c) => {
+    const input = await body(c, Join);
+    const phone = normalisePhone(input.phone);
+    if (!phone) return c.json({ error: 'bad_phone' }, 400);
+    const shop = await open(c);
+    if (!shop) return c.json({ error: 'not_found' }, 404);
+    const before = await place(shop, input.token);
+    if (before) return c.json({ place: before });
+    if (!(await queueIsOpen(shop))) return c.json({ error: 'closed' }, 409);
+    const can = whoCan(shop, [input.serviceId]);
+    if (!can.length || (input.personId && !can.some((p) => p.id === input.personId))) return c.json({ error: 'not_on_menu' }, 400);
+
+    const now = clock();
+    const recentJoins = (joins.get(shop.businessId) ?? []).filter((t) => t > now.getTime() - 60_000);
+    joins.set(shop.businessId, [...recentJoins, now.getTime()]);
+    if (recentJoins.length >= JOINS_A_MINUTE) return c.json({ error: 'busy' }, 429);
+
+    // Joining needs a time left today for this service, so nobody queues at a closed door.
+    const visit = basket(shop, [input.serviceId], [])!;
+    const date = today(shop, now);
+    const left = await offers(db, { ...shop, branch: { ...shop.branch, leadMinutes: 0, horizonDays: 0, slotStepMinutes: 5 } },
+      { visit, serviceIds: [input.serviceId], person: input.personId ?? 'any', fromDate: date, toDate: date, now });
+    if (!left.length) return c.json({ error: 'full' }, 409);
+
+    const from = new Date(now.getTime() - 24 * 60 * 60_000);
+    const added = await asBusiness(db, shop.businessId, async (q) => {
+      // One lock per shop, so the limits hold when many join at once.
+      await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [shop.businessId]);
+      const counted = (await q.query(
+        `SELECT count(*)::int AS all, count(*) FILTER (WHERE phone = $2)::int AS theirs FROM queue_entry
+          WHERE status IN ('waiting', 'called') AND joined_at >= $1`, [from, phone])).rows[0];
+      if (counted.all >= MAX_WAITING) return 'full';
+      if (counted.theirs) return 'already';
+      await q.query(
+        `INSERT INTO queue_entry (business_id, branch_id, name, phone, service_id, preferred_id, token_hash, joined_at)
+         VALUES (current_business(), $1, $2, $3, $4, $5, $6, $7)`,
+        [shop.branch.id, input.name, phone, input.serviceId, input.personId, hashed(input.token), now]);
+      return 'ok';
+    });
+    if (added !== 'ok') return c.json({ error: added }, 409);
+    return c.json({ place: await place(shop, input.token) });
+  });
+
+  api.post('/:slug/queue/status', async (c) => {
+    const input = await body(c, Manage);
+    const shop = await open(c);
+    const found = shop && (await place(shop, input.token));
+    return found ? c.json({ place: found }) : c.json({ error: 'not_found' }, 404);
+  });
+
+  api.post('/:slug/queue/leave', async (c) => {
+    const input = await body(c, Manage);
+    const shop = await open(c);
+    if (!shop) return c.json({ error: 'not_found' }, 404);
+    await asBusiness(db, shop.businessId, (q) =>
+      q.query(`UPDATE queue_entry SET status = 'left' WHERE token_hash = $1 AND status IN ('waiting', 'called')`, [hashed(input.token)]));
+    const found = await place(shop, input.token);
+    return found ? c.json({ place: found }) : c.json({ error: 'not_found' }, 404);
   });
 
   api.onError((error, c) => {

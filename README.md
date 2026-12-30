@@ -1,8 +1,8 @@
 # Slate (working name)
 
-Booking and scheduling for salons and barbershops in Ghana. **Phase 2, booking:** an owner sets up
-their shop, customers book from their phone, and move or cancel through a private link. There are no
-payments or messages yet, and no diary screen beyond a day's list.
+Booking and scheduling for salons and barbershops in Ghana. **Phase 3, the shop day:** online booking
+from Phase 2, plus the diary, walk-ins, the queue, check-in, client notes, and reading the diary
+offline. There are no payments or messages yet.
 
 - Plan: [docs/01-booking-planning-and-architecture.md](docs/01-booking-planning-and-architecture.md)
 - Approved mock-ups: [docs/mockups/](docs/mockups/)
@@ -40,6 +40,12 @@ pnpm sample
 
 Signed in as an owner or manager, choose **Set up your shop**, then publish it. Customers book at
 `/s/<your page address>`.
+
+Staff screens: `/diary` (day and week), `/board` (the queue, for a screen in the shop) and `/clients`.
+When the desk turns joining on, customers join the queue at `/s/<your page address>/queue`.
+
+The diary opens without a connection only in the built app, not under `pnpm dev`. Client notes are
+encrypted with `.pg/notes-key` in development and `NOTES_KEY` elsewhere. Losing the key loses the notes.
 
 ## Demos
 

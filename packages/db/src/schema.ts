@@ -40,6 +40,8 @@ export const branch = pgTable('branch', {
   horizonDays: integer('horizon_days').notNull().default(60),
   slotStepMinutes: integer('slot_step_minutes').notNull().default(15),
   cancelNoticeHours: integer('cancel_notice_hours').notNull().default(6),
+  /** Whether customers can join the walk-in queue from their phone. */
+  queueOpen: boolean('queue_open').notNull().default(false),
 }, (t) => [unique().on(t.id, t.businessId)]);
 
 /** A staff member or a resource (chair, room): anything that can be busy. */
@@ -274,7 +276,17 @@ export const queueEntry = pgTable('queue_entry', {
   serviceId: uuid('service_id'),
   status: text('status', { enum: ['waiting', 'called', 'seated', 'left'] }).notNull().default('waiting'),
   joinedAt: at('joined_at').notNull().defaultNow(),
+  phone: text('phone'),
+  /** A person they asked for. */
+  preferredId: uuid('preferred_id'),
+  /** The booking made when they sat down. */
+  bookingId: uuid('booking_id'),
+  /** Hash of the secret in the customer's own link. */
+  tokenHash: text('token_hash'),
 }, (t) => [
+  unique().on(t.businessId, t.tokenHash),
+  subjectRef([t.preferredId, t.businessId]),
+  foreignKey({ columns: [t.bookingId, t.businessId], foreignColumns: [booking.id, booking.businessId] }),
   foreignKey({ columns: [t.branchId, t.businessId], foreignColumns: [branch.id, branch.businessId] }),
   clientRef([t.clientId, t.businessId]),
   foreignKey({ columns: [t.serviceId, t.businessId], foreignColumns: [service.id, service.businessId] }),

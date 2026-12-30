@@ -9,6 +9,8 @@ const MANAGERS: readonly Role[] = ['owner', 'manager'];
 const GRANTS = {
   'diary.own': EVERYONE,
   'diary.all': DESK,
+  /** Arrived, started, finished. Staff only for their own clients. */
+  'booking.progress': EVERYONE,
   'booking.manage': DESK,
   'booking.override': DESK,
   'client.contact': DESK,

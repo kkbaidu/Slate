@@ -9,6 +9,7 @@ export interface ApiOptions {
   secret: string;
   origin: string;
   port: number;
+  notesKey: Buffer;
   rateLimit?: boolean;
   /** Where uploaded photos go. */
   uploads?: string;
@@ -16,11 +17,11 @@ export interface ApiOptions {
 
 /** Listens on this machine only. The web server forwards /api to it. */
 export function startApi({
-  database, secret, origin, port, rateLimit, uploads = fileURLToPath(new URL('../../../.pg/uploads', import.meta.url)),
+  database, secret, origin, port, notesKey, rateLimit, uploads = fileURLToPath(new URL('../../../.pg/uploads', import.meta.url)),
 }: ApiOptions) {
   // Development connects to the throwaway server in .pg/. Hosted settings come with the hosting choice.
   const where = localDatabase(database);
   const signIn = connect(where, 'slate_auth');
-  const api = createApp({ auth: makeAuth(signIn, { secret, origin, rateLimit }), app: connect(where, 'slate_app'), signIn, origin, storage: diskStorage(uploads) });
+  const api = createApp({ auth: makeAuth(signIn, { secret, origin, rateLimit }), app: connect(where, 'slate_app'), signIn, origin, storage: diskStorage(uploads), notesKey });
   return serve({ fetch: api.fetch, port, hostname: '127.0.0.1' });
 }

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 export const logins = () => JSON.parse(readFileSync('.pg/e2e-logins.json', 'utf8')) as {
   password: string; slug: string; emails: { owner: string; desk: string; staff: string }; blank: { email: string; password: string };
+  day: { password: string; slug: string; emails: { owner: string; desk: string; staff: string } };
 };
 
 export async function signIn(page: Page, email: string, password = logins().password) {

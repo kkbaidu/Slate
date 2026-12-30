@@ -8,6 +8,7 @@
     "start": "next start -p 5200 -H localhost"
   },
   "dependencies": {
+    "@event-calendar/core": "5.24.4",
     "@fontsource-variable/bricolage-grotesque": "6.0.2",
     "@fontsource-variable/figtree": "6.0.0",
     "@gsap/react": "2.1.2",
