@@ -1,0 +1,12 @@
+@import 'tailwindcss';
+@import '@slate/ui/tokens.css';
+@import '@slate/ui/components.css';
+
+/* Tailwind for page layout; the look of components lives in @slate/ui. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --font-display: var(--display);
+}

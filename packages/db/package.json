@@ -2,7 +2,17 @@
   "name": "@slate/db",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
-  "dependencies": { "pg": "8.23.1" },
-  "devDependencies": { "@slate/domain": "workspace:*", "@types/pg": "8.23.1", "temporal-polyfill": "1.0.9" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts"
+  },
+  "scripts": {
+    "generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@slate/domain": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
+  },
+  "devDependencies": { "@types/pg": "8.23.1", "drizzle-kit": "0.31.11", "temporal-polyfill": "1.0.9" }
 }

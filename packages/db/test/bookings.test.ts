@@ -3,26 +3,30 @@ import type pg from 'pg';
 import { Temporal } from 'temporal-polyfill';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { availableTimes, planService, allocationsFor, type AvailabilityInput, type Service } from '../../domain/src/index.ts';
-import { bookingService, freshDatabase, transaction, type Booked, type Slot } from '../src/index.ts';
+import { adminPool, asBusiness, bookingService, connect, localDatabase, prepareDatabase, type Booked, type Slot } from '../src/index.ts';
 
 const at = (iso: string) => Temporal.Instant.from(iso).epochMilliseconds;
 const business = randomUUID();
+const branchId = randomUUID();
+/** The app's own login, so row-level security applies to everything under test. */
 let pool: pg.Pool;
+/** The table owner, for set-up and for looking at what was stored. */
+let admin: pg.Pool;
 let time: Date;
 let db: ReturnType<typeof bookingService>;
 let kojo: string, yaw: string, chair: string;
 
 const later = (minutes: number) => (time = new Date(time.getTime() + minutes * 60_000));
 const slot = (subjectId: string, from: string, to: string): Slot => ({ subjectId, start: at(`2027-01-04T${from}:00Z`), end: at(`2027-01-04T${to}:00Z`) });
-const hold = (slots: Slot[], requestId: string = randomUUID()) => db.hold({ businessId: business, requestId, slots });
+const hold = (slots: Slot[], requestId: string = randomUUID()) => db.hold({ branchId, requestId, slots });
 const walkIn = (slots: Slot[], override = false) =>
-  db.staffBook({ businessId: business, requestId: randomUUID(), slots, actor: 'ama@front-desk', override });
+  db.staffBook({ branchId, requestId: randomUUID(), slots, actor: 'ama@front-desk', override });
 const id = (r: Booked) => {
   if (!r.ok) throw new Error(`expected a booking, got ${r.reason}`);
   return r.bookingId;
 };
-const status = async (bookingId: string) => (await pool.query('SELECT status FROM booking WHERE id = $1', [bookingId])).rows[0].status;
-const count = async (sql: string) => Number((await pool.query(`SELECT count(*) FROM ${sql}`)).rows[0].count);
+const status = async (bookingId: string) => (await admin.query('SELECT status FROM booking WHERE id = $1', [bookingId])).rows[0].status;
+const count = async (sql: string) => Number((await admin.query(`SELECT count(*) FROM ${sql}`)).rows[0].count);
 
 /** Opens every connection first, then lets all attempts go at once. */
 async function together<T>(n: number, attempt: (i: number) => Promise<T>): Promise<T[]> {
@@ -33,18 +37,31 @@ async function together<T>(n: number, attempt: (i: number) => Promise<T>): Promi
 const tally = (results: { ok: boolean; reason?: string }[]) =>
   results.reduce<Record<string, number>>((t, r) => ({ ...t, [r.ok ? 'ok' : r.reason!]: (t[r.ok ? 'ok' : r.reason!] ?? 0) + 1 }), {});
 
+const addSubject = async (subjectId: string, kind: 'staff' | 'resource') =>
+  admin.query('INSERT INTO subject (id, business_id, branch_id, kind, name, resource_type) VALUES ($1, $2, $3, $4, $5, $6)', [
+    subjectId, business, branchId, kind, kind, kind === 'resource' ? 'chair' : null,
+  ]);
+
 beforeAll(async () => {
-  pool = await freshDatabase('slate_test');
-  await pool.query('INSERT INTO business (id) VALUES ($1)', [business]);
+  await prepareDatabase('slate_test', { recreate: true });
+  admin = adminPool('slate_test');
+  // Only an admin may set this; it applies to the app's connections made after it.
+  await admin.query(`ALTER ROLE slate_app IN DATABASE slate_test SET deadlock_timeout = '20ms'`);
+  pool = connect(localDatabase('slate_test'), 'slate_app', undefined, 120);
+  await admin.query(`INSERT INTO business (id, name, slug) VALUES ($1, 'Test', 'test')`, [business]);
+  await admin.query(`INSERT INTO branch (id, business_id, name) VALUES ($1, $2, 'Osu')`, [branchId, business]);
 });
-afterAll(async () => pool?.end());
+afterAll(async () => {
+  await pool?.end();
+  await admin?.end();
+});
 beforeEach(async () => {
   [kojo, yaw, chair] = [randomUUID(), randomUUID(), randomUUID()];
-  for (const [subject, kind] of [[kojo, 'staff'], [yaw, 'staff'], [chair, 'resource']]) {
-    await pool.query('INSERT INTO subject (id, business_id, kind) VALUES ($1, $2, $3)', [subject, business, kind]);
-  }
+  await addSubject(kojo, 'staff');
+  await addSubject(yaw, 'staff');
+  await addSubject(chair, 'resource');
   time = new Date('2027-01-01T09:00:00Z');
-  db = bookingService(pool, () => time);
+  db = bookingService(pool, business, () => time);
 });
 
 describe('one slot, many at once', () => {
@@ -60,10 +77,9 @@ describe('one slot, many at once', () => {
     const subject = kojo;
     const results = await together(100, async () => {
       try {
-        await transaction(pool, async (c) => {
-          await c.query(`SET LOCAL deadlock_timeout = '20ms'`);
+        await asBusiness(pool, business, async (c) => {
           const bookingId = randomUUID();
-          await c.query(`INSERT INTO booking (id, business_id, request_id, status) VALUES ($1, $2, $3, 'confirmed')`, [bookingId, business, randomUUID()]);
+          await c.query(`INSERT INTO booking (id, business_id, branch_id, request_id, status) VALUES ($1, $2, $3, $4, 'confirmed')`, [bookingId, business, branchId, randomUUID()]);
           await c.query(
             `INSERT INTO allocation (business_id, booking_id, subject_id, during) VALUES ($1, $2, $3, '[2027-01-04 10:00Z, 2027-01-04 10:45Z)')`,
             [business, bookingId, subject],
@@ -112,10 +128,25 @@ describe('one slot, many at once', () => {
     expect(await count(`allocation WHERE subject_id IN ('${kojo}', '${yaw}')`)).toBe(1);
   });
 
-  it('rejects a row that points at another business', async () => {
+  it('rejects a slot that belongs to another business', async () => {
     const other = randomUUID();
-    await pool.query('INSERT INTO business (id) VALUES ($1)', [other]);
-    await expect(db.hold({ businessId: other, requestId: randomUUID(), slots: [slot(kojo, '10:00', '10:45')] })).rejects.toMatchObject({ code: '23503' });
+    const otherBranch = randomUUID();
+    await admin.query(`INSERT INTO business (id, name, slug) VALUES ($1, 'Other', $2)`, [other, other]);
+    await admin.query(`INSERT INTO branch (id, business_id, name) VALUES ($1, $2, 'Tema')`, [otherBranch, other]);
+    const theirs = bookingService(pool, other, () => time);
+    await expect(theirs.hold({ branchId: otherBranch, requestId: randomUUID(), slots: [slot(kojo, '10:00', '10:45')] }))
+      .rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('gives another business no way to touch a booking', async () => {
+    const mine = id(await hold([slot(kojo, '10:00', '10:45')]));
+    const theirs = bookingService(pool, randomUUID(), () => time);
+    expect(await theirs.confirm(mine, 'x')).toEqual({ ok: false, reason: 'not_found' });
+    expect(await theirs.release(mine, 'cancelled', 'x')).toEqual({ ok: false, reason: 'not_allowed' });
+    expect(await theirs.busy([kojo], at('2027-01-04T00:00:00Z'), at('2027-01-05T00:00:00Z'))).toEqual([]);
+    later(11);
+    expect(await theirs.sweepExpired()).toBe(0);
+    expect(await status(mine)).toBe('held');
   });
 });
 
@@ -203,7 +234,7 @@ describe('moving', () => {
   it('many moves onto one empty time: one lands', async () => {
     const bookings = await Promise.all(Array.from({ length: 30 }, async () => {
       const own = randomUUID();
-      await pool.query(`INSERT INTO subject (id, business_id, kind) VALUES ($1, $2, 'staff')`, [own, business]);
+      await addSubject(own, 'staff');
       return booked('08:00', '08:45', own);
     }));
     const results = await together(30, (i) => db.move({ bookingId: bookings[i]!, slots: [slot(kojo, '15:00', '15:45')], actor: 'front-desk' }));
@@ -250,7 +281,7 @@ describe('the staff override', () => {
   it('squeezes someone in on purpose and records who', async () => {
     id(await hold(ten()));
     const extra = id(await walkIn(ten(), true));
-    const { rows } = await pool.query('SELECT actor, data FROM booking_event WHERE booking_id = $1', [extra]);
+    const { rows } = await admin.query('SELECT actor, data FROM booking_event WHERE booking_id = $1', [extra]);
     expect(rows).toEqual([{ actor: 'ama@front-desk', data: { override: true } }]);
   });
 
@@ -267,7 +298,7 @@ describe('the staff override', () => {
 
   it('cannot be asked for by online booking', async () => {
     id(await walkIn(ten()));
-    const sneaky = { businessId: business, requestId: randomUUID(), slots: ten(), override: true, actor: 'x' };
+    const sneaky = { branchId, requestId: randomUUID(), slots: ten(), override: true, actor: 'x' };
     expect(await db.hold(sneaky)).toEqual({ ok: false, reason: 'taken' });
   });
 
@@ -278,7 +309,7 @@ describe('the staff override', () => {
       const [online, staff] = await together(2, (i) => (i ? walkIn(slots, true) : hold(slots)));
       id(staff!);
       if (online!.ok) {
-        const order = await pool.query('SELECT booking_id FROM booking_event WHERE booking_id = ANY($1) ORDER BY id', [[online!.bookingId, id(staff!)]]);
+        const order = await admin.query('SELECT booking_id FROM booking_event WHERE booking_id = ANY($1) ORDER BY id', [[online!.bookingId, id(staff!)]]);
         expect(order.rows[0].booking_id).toBe(online!.bookingId);
       }
     }

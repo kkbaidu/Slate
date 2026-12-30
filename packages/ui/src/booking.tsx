@@ -1,0 +1,84 @@
+'use client';
+
+import { CheckIcon, PlusIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { formatCedis } from '@slate/domain';
+import { Button } from './basic.tsx';
+
+export const duration = (minutes: number) =>
+  minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} hr${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+
+export function ServiceCard({ name, minutes, price, deposit, image, selected, onToggle }: {
+  name: string; minutes: number; price: number; deposit?: number; image: string; selected: boolean; onToggle: () => void;
+}) {
+  return (
+    <button type="button" className="service card" aria-pressed={selected} onClick={onToggle}>
+      <img src={image} alt="" loading="lazy" />
+      <span>
+        <h3>{name}</h3>
+        <span className="muted">{duration(minutes)}{deposit ? ` · ${formatCedis(deposit)} deposit` : ''}</span>
+        <span className="price num">{formatCedis(price)}</span>
+      </span>
+      <span className="add">{selected ? <CheckIcon weight="bold" aria-hidden /> : <PlusIcon weight="bold" aria-hidden />}</span>
+    </button>
+  );
+}
+
+export function PersonPicker({ people, value, onChange }: {
+  people: readonly { id: string; name: string; image: string }[]; value: string; onChange: (id: string) => void;
+}) {
+  return (
+    <div className="people" role="group" aria-label="Who with?">
+      <button type="button" className="person" aria-pressed={value === 'any'} onClick={() => onChange('any')}>
+        <span className="avatar"><UsersThreeIcon weight="bold" aria-hidden /></span>Anyone
+      </button>
+      {people.map((p) => (
+        <button key={p.id} type="button" className="person" aria-pressed={value === p.id} onClick={() => onChange(p.id)}>
+          <img className="avatar" src={p.image} alt="" />{p.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export interface Day {
+  /** YYYY-MM-DD */
+  date: string;
+  hasTimes: boolean;
+}
+
+const part = (date: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+
+export function DayStrip({ days, value, onChange }: { days: readonly Day[]; value: string; onChange: (date: string) => void }) {
+  return (
+    <div className="days" role="group" aria-label="Day">
+      {days.map((d) => (
+        <button key={d.date} type="button" className="day" aria-pressed={d.date === value} disabled={!d.hasTimes}
+          aria-label={`${part(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}${d.hasTimes ? '' : ', no times'}`}
+          onClick={() => onChange(d.date)}>
+          <span>{part(d.date, { weekday: 'short' })}</span><b>{part(d.date, { day: 'numeric' })}</b><i />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function SlotGrid({ times, value, onChange }: { times: readonly string[]; value?: string; onChange: (time: string) => void }) {
+  return (
+    <div className="slots" role="group" aria-label="Time">
+      {times.map((t) => <button key={t} type="button" className="slot" aria-pressed={t === value} onClick={() => onChange(t)}>{t}</button>)}
+    </div>
+  );
+}
+
+export function BookBar({ total, detail, onContinue }: { total?: number; detail: string; onContinue: () => void }) {
+  return (
+    <div className="bookbar">
+      <div className="sum">
+        <b className="num">{total === undefined ? 'Pick a service' : formatCedis(total)}</b>
+        <span>{detail}</span>
+      </div>
+      <Button variant="primary" disabled={total === undefined} onClick={onContinue}>Choose a time</Button>
+    </div>
+  );
+}
