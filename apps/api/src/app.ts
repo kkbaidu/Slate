@@ -2,6 +2,7 @@ import { paystack, type Paystack, type Storage } from '@slate/adapters';
 import { asBusiness } from '@slate/db';
 import { can, needsSecondFactor } from '@slate/domain';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { Auth } from './auth.ts';
@@ -51,6 +52,9 @@ export function createApp({
     const photo = c.req.path.startsWith('/api/photos/') && c.res.status === 200;
     c.header('Cache-Control', photo ? 'public, max-age=31536000, immutable' : 'no-store');
   });
+  // Nothing anyone sends is large, except a photo, which has its own limit.
+  const small = bodyLimit({ maxSize: 65_536, onError: (c) => c.json({ error: 'too_big' }, 413) });
+  api.use('*', (c, next) => (c.req.path === '/api/setup/photos' ? next() : small(c, next)));
   api.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw));
   api.route('/public', publicApi({ app: db, clock, money, origin, texts }));
   api.route('/webhooks', webhookApi({ app: db, money, clock }));

@@ -94,7 +94,9 @@ export default function DiaryCalendar(props: Props) {
         el.style.setProperty('--c', colourOf(b)!);
         el.tabIndex = 0;
         el.setAttribute('role', 'button');
-        el.setAttribute('aria-label', `${b.client ?? 'Walk-in'}, ${b.services.join(', ')}, ${b.time}, ${LABEL[b.status]}${b.override ? ', squeezed in' : ''}`);
+        // Says what the card shows, in the same order, so voice control can press it.
+        const shown = `${b.client ?? 'Walk-in'}, ${b.time} · ${b.services.join(', ') || 'Booking'}${b.override ? ' · squeezed in' : ''}`;
+        el.setAttribute('aria-label', `${shown}, ${LABEL[b.status]}${b.gaps.map(() => ', Free while it develops').join('')}`);
         // The library has no keyboard drag, so: Alt + arrows move, Alt + Shift + up or down stretches.
         el.onkeydown = (e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); live.current.onOpen(b); return; }

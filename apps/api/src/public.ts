@@ -76,8 +76,10 @@ export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Po
   const recent = new Map<string, number[]>();
   const tooFast = (shop: string, now: number) => {
     const kept = (recent.get(shop) ?? []).filter((t) => t > now - 60_000);
-    recent.set(shop, [...kept, now]);
-    return kept.length >= HOLDS_A_MINUTE;
+    // Refused requests are not counted, or a flood would keep the shop shut for as long as it lasted.
+    const over = kept.length >= HOLDS_A_MINUTE;
+    recent.set(shop, over ? kept : [...kept, now]);
+    return over;
   };
 
   /** The published shop at this address, or nothing. */
@@ -207,10 +209,11 @@ export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Po
     if (holds >= MAX_HOLDS) return c.json({ error: 'busy' }, 429);
 
     const date = localParts(input.start, shop.branch.timeZone).date;
-    const found = await offers(db, shop, { visit, serviceIds: input.services, person: input.person, fromDate: date, toDate: date, now });
-    const offer = found.find((o) => o.start === input.start);
-
-    for (const choice of offer?.choices ?? []) {
+    // Two people can reach for the same chair at once. Look again while another may be free.
+    for (let look = 0; look <= shop.chairs.length; look++) {
+      const found = await offers(db, shop, { visit, serviceIds: input.services, person: input.person, fromDate: date, toDate: date, now });
+      const choice = found.find((o) => o.start === input.start)?.choices[0];
+      if (!choice) break;
       const result = await bookingService(db, shop.businessId, clock).hold({
         branchId: shop.branch.id, requestId: hashed(input.token), slots: choice.allocations, holdMinutes: shop.branch.holdMinutes,
         record: async (q, bookingId) => {
@@ -225,6 +228,10 @@ export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Po
               [bookingId, position, item.name, whole(item.price, 'price'), item.minutes],
             );
           }
+          // Counted again with everyone else waiting their turn, so a rush cannot pass the limit together.
+          await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 2))', [shop.businessId]);
+          const open = await q.query(`SELECT count(*)::int AS n FROM booking WHERE status IN ('held', 'awaiting_deposit') AND hold_expires_at > $1`, [now]);
+          if (open.rows[0].n > MAX_HOLDS) throw new Refuse('busy');
         },
       });
       if (result.ok) {
@@ -336,8 +343,10 @@ export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Po
     if (!found) return c.json({ error: 'not_found' }, 404);
     if (!view(found).canMove) return c.json({ error: 'not_allowed' }, 409);
     const date = localParts(input.start, shop.branch.timeZone).date;
-    const times = await moveOffers(shop, found, input.person ?? found.personId, date, date);
-    for (const choice of times.find((o) => o.start === input.start)?.choices ?? []) {
+    for (let look = 0; look <= shop.chairs.length; look++) {
+      const times = await moveOffers(shop, found, input.person ?? found.personId, date, date);
+      const choice = times.find((o) => o.start === input.start)?.choices[0];
+      if (!choice) break;
       const slots: Slot[] = choice.allocations;
       const result = await bookingService(db, shop.businessId, clock).move({ bookingId: found.id, slots, actor: 'customer', from: ['confirmed'] });
       if (result.ok) return c.json({ booking: view((await find(shop, input.token))!) });
@@ -397,8 +406,8 @@ export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Po
 
     const now = clock();
     const recentJoins = (joins.get(shop.businessId) ?? []).filter((t) => t > now.getTime() - 60_000);
-    joins.set(shop.businessId, [...recentJoins, now.getTime()]);
     if (recentJoins.length >= JOINS_A_MINUTE) return c.json({ error: 'busy' }, 429);
+    joins.set(shop.businessId, [...recentJoins, now.getTime()]);
 
     // Joining needs a time left today for this service, so nobody queues at a closed door.
     const visit = basket(shop, [input.serviceId], [])!;
@@ -444,7 +453,7 @@ export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Po
   });
 
   api.onError((error, c) => {
-    if (error instanceof Refuse) return c.json({ error: error.reason }, error.reason === 'bad_request' ? 400 : 409);
+    if (error instanceof Refuse) return c.json({ error: error.reason }, error.reason === 'bad_request' ? 400 : error.reason === 'busy' ? 429 : 409);
     console.error(error);
     return c.json({ error: 'server_error' }, 500);
   });
