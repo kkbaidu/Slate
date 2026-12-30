@@ -81,6 +81,7 @@ export function BookFlow({ shop, services }: { shop: ShopData; services: string[
     setBusy(false);
     if (res.data.error === 'bad_phone') setError({ field: 'phone', message: copy.badPhone });
     else if (res.data.error === 'too_many') setError({ field: 'phone', message: copy.tooMany });
+    else if (res.data.error === 'shop_full') show({ message: copy.shopFull });
     else if (res.data.error === 'taken' || res.data.error === 'gone') { setHeld(undefined); show({ message: copy.expired }); reset(); }
     else say(res.status);
   }

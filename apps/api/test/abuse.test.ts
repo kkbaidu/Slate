@@ -113,6 +113,34 @@ describe('a rush on the public pages', () => {
     expect((await admin.query(`SELECT count(*)::int AS n FROM booking WHERE status = 'confirmed'`)).rows[0].n).toBe(3);
   });
 
+  it('takes only so many new online bookings an hour, whatever numbers are made up', async () => {
+    // Twenty-five different people, each with their own number, confirming all at once.
+    const held = [];
+    for (let i = 0; i < 25; i++) held.push(await hold(tomorrow + Math.floor(i / 6) * HOUR, people[i % 6]!));
+    const done = await Promise.all(held.map((h, i) => shop('confirm', { token: h.token, name: 'Ama', phone: `02400020${String(i).padStart(2, '0')}` })));
+    expect(count(done.map((d) => d.status))).toEqual({ 200: 20, 429: 5 });
+    expect(done.find((d) => d.status === 429)!.body.error).toBe('shop_full');
+
+    // The shop's own staff are never limited, and an hour later customers can book again.
+    now += HOUR + 60_000;
+    const later = await hold(tomorrow + 6 * HOUR, people[0]!);
+    expect((await shop('confirm', { token: later.token, name: 'Ama', phone: '0240002099' })).status).toBe(200);
+  });
+
+  it('stops at sixty in a day, even spread out', async () => {
+    let taken = 0;
+    for (let round = 0; round < 4; round++) {
+      now += HOUR + 60_000;
+      for (let i = 0; i < 18; i++) {
+        const day = Date.parse(`2027-01-0${6 + round < 10 ? 6 + round : 9}T09:00:00Z`);
+        const held = await hold(day + Math.floor(i / 6) * HOUR, people[i % 6]!);
+        const done = await shop('confirm', { token: held.token, name: 'Ama', phone: `024000${round}${String(i).padStart(3, '0')}` });
+        if (done.status === 200) taken++;
+      }
+    }
+    expect(taken).toBe(60);
+  });
+
   it('keeps the queue to its size', async () => {
     await call('POST', '/day/queue/open', { open: true }, { cookie });
     const joins = await Promise.all(Array.from({ length: 60 }, (_, i) =>

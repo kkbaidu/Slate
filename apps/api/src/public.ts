@@ -22,6 +22,12 @@ const MAX_HOLDS = 30;
 const MAX_PER_PHONE = 3;
 /** New holds per shop per minute. */
 const HOLDS_A_MINUTE = 60;
+/**
+ * New online bookings a shop takes in an hour and in a day. Phone numbers are not checked, so this is
+ * what stops invented ones filling the diary. Staff are not limited.
+ */
+const BOOKINGS_AN_HOUR = 20;
+const BOOKINGS_A_DAY = 60;
 /** People waiting at once, and new joins per shop per minute. */
 const MAX_WAITING = 30;
 const JOINS_A_MINUTE = 20;
@@ -273,6 +279,13 @@ export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Po
         [clientId, now],
       );
       if (ahead.rows[0].n >= MAX_PER_PHONE) throw new Refuse('too_many');
+      // One lock per shop, so a rush is counted one at a time. This booking's own event is already written.
+      await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 3))', [shop.businessId]);
+      const taken = (await q.query(
+        `SELECT count(*)::int AS day, count(*) FILTER (WHERE at > $2)::int AS hour FROM booking_event
+          WHERE actor = 'customer' AND kind IN ('confirmed', 'awaiting_deposit') AND at > $1`,
+        [new Date(now.getTime() - 24 * 60 * 60_000), new Date(now.getTime() - 60 * 60_000)])).rows[0];
+      if (taken.hour > BOOKINGS_AN_HOUR || taken.day > BOOKINGS_A_DAY) throw new Refuse('shop_full');
       await q.query('UPDATE booking SET client_id = $2, client_name = $3 WHERE id = $1', [bookingId, clientId, input.name]);
       if (how) await money.owe(how, held.asked)(q, bookingId);
     };
@@ -453,7 +466,7 @@ export function publicApi({ app: db, clock, money, origin, texts }: { app: pg.Po
   });
 
   api.onError((error, c) => {
-    if (error instanceof Refuse) return c.json({ error: error.reason }, error.reason === 'bad_request' ? 400 : error.reason === 'busy' ? 429 : 409);
+    if (error instanceof Refuse) return c.json({ error: error.reason }, error.reason === 'bad_request' ? 400 : error.reason === 'busy' || error.reason === 'shop_full' ? 429 : 409);
     console.error(error);
     return c.json({ error: 'server_error' }, 500);
   });
