@@ -13,5 +13,6 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src", "packages/*/test", "packages/*/scripts", "spikes/*/src", "spikes/*/tests", "spikes/*/*.ts"]
+  "exclude": ["packages/ui/src"],
+  "include": ["apps/api/src", "apps/api/test", "packages/*/src", "packages/*/test", "packages/*/scripts", "scripts", "e2e", "playwright.config.ts", "spikes/*/src", "spikes/*/tests", "spikes/*/*.ts"]
 }

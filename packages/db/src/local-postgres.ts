@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { migrate } from './client.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const dir = `${root}.pg`;
 const data = `${dir}/data`;
-const migrations = fileURLToPath(new URL('../migrations/', import.meta.url));
 
 /** PostgreSQL 17 tools: PG_BIN, else Homebrew's. */
 const bin = (name: string) => `${process.env.PG_BIN ?? '/opt/homebrew/opt/postgresql@17/bin'}/${name}`;
@@ -37,19 +37,25 @@ export function startPostgres(): () => void {
   return () => run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
 }
 
-const connection = (database: string) => ({ host: dir, user: 'slate', database });
+/** Where the local server is, for `connect`. */
+export const localDatabase = (database: string) => ({ host: dir, database });
 
-/** Drops and recreates a database, applies the migrations and returns a pool. */
-export async function freshDatabase(name: string, max = 120): Promise<pg.Pool> {
-  if (!/^[a-z_]+$/.test(name)) throw new Error('Bad database name.');
-  const admin = new pg.Client(connection('postgres'));
-  await admin.connect();
-  await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await admin.query(`CREATE DATABASE ${name}`);
-  await admin.end();
-  const pool = new pg.Pool({ ...connection(name), max });
-  for (const file of readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()) {
-    await pool.query(readFileSync(`${migrations}${file}`, 'utf8'));
+const admin = (database: string) => ({ ...localDatabase(database), user: 'slate' });
+
+/** Creates the database if it is missing and brings it up to date. */
+export async function prepareDatabase(name: string, { recreate = false } = {}) {
+  if (!/^[a-z0-9_]+$/.test(name)) throw new Error('Bad database name.');
+  const client = new pg.Client(admin('postgres'));
+  await client.connect();
+  try {
+    if (recreate) await client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    const found = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [name]);
+    if (!found.rowCount) await client.query(`CREATE DATABASE ${name}`);
+  } finally {
+    await client.end();
   }
-  return pool;
+  await migrate(admin(name));
 }
+
+/** The owner of the tables, for test set-up and the local command line only. */
+export const adminPool = (database: string, max = 10) => new pg.Pool({ ...admin(database), max });

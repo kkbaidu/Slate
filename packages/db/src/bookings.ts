@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { allowedFrom } from '@slate/domain';
 import type pg from 'pg';
+import { asBusiness } from './client.ts';
 
 export interface Slot {
   subjectId: string;
@@ -15,7 +17,7 @@ export type Result<T = object> =
 export type Booked = Result<{ bookingId: string; status: string }>;
 
 interface NewBooking {
-  businessId: string;
+  branchId: string;
   /** Made by the caller; sending it again returns the same booking. */
   requestId: string;
   slots: readonly Slot[];
@@ -35,27 +37,9 @@ class Refused extends Error {
 
 const code = (e: unknown) => (e as { code?: string }).code;
 
-/** BEGIN…COMMIT, retried once on a deadlock. Refusals roll everything back. */
-export async function transaction<T>(pool: pg.Pool, work: (c: pg.PoolClient) => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-      const out = await work(client);
-      await client.query('COMMIT');
-      return out;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      if (code(error) !== '40P01' || attempt > 1) throw error;
-    } finally {
-      client.release();
-    }
-  }
-}
-
-async function refusable<T extends object>(pool: pg.Pool, work: (c: pg.PoolClient) => Promise<T>): Promise<Result<T>> {
+async function refusable<T extends object>(work: () => Promise<T>): Promise<Result<T>> {
   try {
-    return { ok: true, ...(await transaction(pool, work)) };
+    return { ok: true, ...(await work()) };
   } catch (error) {
     if (error instanceof Refused) return { ok: false, reason: error.reason };
     if (code(error) === '23P01') return { ok: false, reason: 'taken' }; // the exclusion constraint
@@ -88,11 +72,12 @@ const EXPIRE = (where: string) => `
   WITH gone AS (
     UPDATE booking b SET status = 'expired'
      WHERE b.status IN ('held', 'awaiting_deposit') AND b.hold_expires_at <= $4 AND ${where}
-    RETURNING b.id
+    RETURNING b.id, b.business_id
   ), freed AS (
     UPDATE allocation SET active = false WHERE booking_id IN (SELECT id FROM gone)
   )
-  INSERT INTO booking_event (booking_id, at, actor, kind) SELECT id, $4, 'system', 'expired' FROM gone`;
+  INSERT INTO booking_event (business_id, booking_id, at, actor, kind)
+  SELECT business_id, id, $4, 'system', 'expired' FROM gone`;
 
 /** Frees expired holds in the way. A constraint cannot test the time, so we do. */
 async function releaseExpired(c: pg.PoolClient, slots: readonly Slot[], now: Date, self: string | null) {
@@ -125,16 +110,20 @@ async function insertSlots(c: pg.PoolClient, businessId: string, bookingId: stri
 }
 
 const event = (c: pg.PoolClient, bookingId: string, at: Date, actor: string, kind: string, data: object = {}) =>
-  c.query('INSERT INTO booking_event (booking_id, at, actor, kind, data) VALUES ($1, $2, $3, $4, $5)', [
-    bookingId, at, actor, kind, JSON.stringify(data),
-  ]);
+  c.query(
+    'INSERT INTO booking_event (business_id, booking_id, at, actor, kind, data) VALUES (current_business(), $1, $2, $3, $4, $5)',
+    [bookingId, at, actor, kind, JSON.stringify(data)],
+  );
 
 function check(slots: readonly Slot[]) {
   if (!slots.length || slots.some((s) => !(s.start < s.end))) throw new RangeError('A booking needs at least one non-empty slot.');
 }
 
-export function bookingService(pool: pg.Pool, clock: () => Date = () => new Date()) {
-  async function findRequest(c: pg.PoolClient | pg.Pool, businessId: string, requestId: string) {
+/** Every call runs as one business; row-level security hides the others. */
+export function bookingService(pool: pg.Pool, businessId: string, clock: () => Date = () => new Date()) {
+  const run = <T>(work: (c: pg.PoolClient) => Promise<T>) => asBusiness(pool, businessId, work);
+
+  async function findRequest(c: pg.PoolClient, requestId: string) {
     const { rows } = await c.query('SELECT id AS "bookingId", status FROM booking WHERE business_id = $1 AND request_id = $2', [businessId, requestId]);
     return rows[0] as { bookingId: string; status: string } | undefined;
   }
@@ -143,9 +132,9 @@ export function bookingService(pool: pg.Pool, clock: () => Date = () => new Date
     input: NewBooking & { actor: string; status: 'held' | 'confirmed' | 'arrived'; holdMinutes: number | null; override: boolean },
   ): Promise<Booked> {
     check(input.slots);
-    const run = () => refusable(pool, async (c) => {
+    const attempt = () => refusable(() => run(async (c) => {
       await lock(c, input.slots);
-      const repeat = await findRequest(c, input.businessId, input.requestId);
+      const repeat = await findRequest(c, input.requestId);
       if (repeat) return repeat;
 
       const now = clock();
@@ -155,18 +144,18 @@ export function bookingService(pool: pg.Pool, clock: () => Date = () => new Date
       const bookingId = randomUUID();
       const expires = input.holdMinutes === null ? null : new Date(now.getTime() + input.holdMinutes * 60_000);
       await c.query(
-        'INSERT INTO booking (id, business_id, request_id, status, hold_expires_at, override) VALUES ($1, $2, $3, $4, $5, $6)',
-        [bookingId, input.businessId, input.requestId, input.status, expires, input.override],
+        'INSERT INTO booking (id, business_id, branch_id, request_id, status, hold_expires_at, override) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+        [bookingId, businessId, input.branchId, input.requestId, input.status, expires, input.override],
       );
-      await insertSlots(c, input.businessId, bookingId, input.slots, input.override);
+      await insertSlots(c, businessId, bookingId, input.slots, input.override);
       await event(c, bookingId, now, input.actor, input.status, input.override ? { override: true } : {});
       return { bookingId, status: input.status };
-    });
+    }));
     try {
-      return await run();
+      return await attempt();
     } catch (error) {
       // The same request arrived twice at once, for slots that share no lock.
-      const repeat = code(error) === '23505' && (await findRequest(pool, input.businessId, input.requestId));
+      const repeat = code(error) === '23505' && (await run((c) => findRequest(c, input.requestId)));
       if (repeat) return { ok: true, ...repeat };
       throw error;
     }
@@ -176,7 +165,7 @@ export function bookingService(pool: pg.Pool, clock: () => Date = () => new Date
     /** Online booking. There is no way to ask for an override here. */
     hold: (input: NewBooking & { holdMinutes?: number }): Promise<Booked> =>
       create({
-        businessId: input.businessId, requestId: input.requestId, slots: input.slots,
+        branchId: input.branchId, requestId: input.requestId, slots: input.slots,
         actor: 'online', status: 'held', holdMinutes: input.holdMinutes ?? 10, override: false,
       }),
 
@@ -190,12 +179,12 @@ export function bookingService(pool: pg.Pool, clock: () => Date = () => new Date
      * another time or refund.
      */
     async confirm(bookingId: string, actor: string): Promise<Result> {
-      const { rows } = await pool.query(
+      const { rows } = await run((c) => c.query(
         `SELECT subject_id AS "subjectId", lower(during) AS start, upper(during) AS end FROM allocation WHERE booking_id = $1`,
         [bookingId],
-      );
+      ));
       const slots: Slot[] = rows.map((r) => ({ subjectId: r.subjectId, start: r.start.getTime(), end: r.end.getTime() }));
-      return refusable(pool, async (c) => {
+      return refusable(() => run(async (c) => {
         await lock(c, slots);
         const found = await c.query('SELECT status, override FROM booking WHERE id = $1 FOR UPDATE', [bookingId]);
         const booking = found.rows[0];
@@ -206,21 +195,21 @@ export function bookingService(pool: pg.Pool, clock: () => Date = () => new Date
           await releaseExpired(c, slots, now, bookingId);
           if (!booking.override) await refuseOverOverride(c, slots, bookingId);
           await c.query('UPDATE allocation SET active = true WHERE booking_id = $1', [bookingId]);
-        } else if (!WAITING.includes(booking.status)) {
+        } else if (!allowedFrom('confirmed').includes(booking.status)) {
           throw new Refused('not_allowed');
         }
         // A hold past its time but not yet released still owns the slot, so it can confirm.
         await c.query(`UPDATE booking SET status = 'confirmed', hold_expires_at = NULL WHERE id = $1`, [bookingId]);
         await event(c, bookingId, now, actor, 'confirmed', booking.status === 'expired' ? { late: true } : {});
         return {};
-      });
+      }));
     },
 
     /** One transaction: the old time is freed only if the new one is taken. */
     async move(input: { bookingId: string; slots: readonly Slot[]; actor: string; override?: boolean }): Promise<Result> {
       check(input.slots);
       const override = input.override ?? false;
-      return refusable(pool, async (c) => {
+      return refusable(() => run(async (c) => {
         await lock(c, input.slots);
         const found = await c.query('SELECT business_id, status, hold_expires_at FROM booking WHERE id = $1 FOR UPDATE', [input.bookingId]);
         const booking = found.rows[0];
@@ -240,39 +229,39 @@ export function bookingService(pool: pg.Pool, clock: () => Date = () => new Date
         await c.query('UPDATE booking SET override = $2 WHERE id = $1', [input.bookingId, override]);
         await event(c, input.bookingId, now, input.actor, 'moved', { from: old.rows, to: input.slots, override });
         return {};
-      });
+      }));
     },
 
     /** Cancel or no-show: both give the time back. */
     async release(bookingId: string, to: 'cancelled' | 'no_show', actor: string): Promise<Result> {
-      return refusable(pool, async (c) => {
+      return refusable(() => run(async (c) => {
         const { rowCount } = await c.query(
           `UPDATE booking SET status = $2 WHERE id = $1 AND status = ANY($3)`,
-          [bookingId, to, to === 'no_show' ? ['confirmed'] : ['held', 'awaiting_deposit', 'confirmed']],
+          [bookingId, to, allowedFrom(to)],
         );
         if (!rowCount) throw new Refused('not_allowed');
         await c.query('UPDATE allocation SET active = false WHERE booking_id = $1', [bookingId]);
         await event(c, bookingId, clock(), actor, to);
         return {};
-      });
+      }));
     },
 
     /** For the job worker. Booking does not depend on it having run. */
     async sweepExpired(): Promise<number> {
-      const { rowCount } = await pool.query(EXPIRE('$1::int IS NULL AND $2::int IS NULL AND $3::int IS NULL'), [null, null, null, clock()]);
+      const { rowCount } = await run((c) => c.query(EXPIRE('$1::int IS NULL AND $2::int IS NULL AND $3::int IS NULL'), [null, null, null, clock()]));
       return rowCount ?? 0;
     },
 
     /** What the engine should treat as busy. Expired holds do not count. */
     async busy(subjectIds: readonly string[], from: number, to: number): Promise<Slot[]> {
-      const { rows } = await pool.query(
+      const { rows } = await run((c) => c.query(
         `SELECT a.subject_id AS "subjectId", lower(a.during) AS start, upper(a.during) AS end
            FROM allocation a JOIN booking b ON b.id = a.booking_id
           WHERE a.active AND a.subject_id = ANY($1) AND a.during && tstzrange($2, $3)
             AND NOT (b.status IN ('held', 'awaiting_deposit') AND coalesce(b.hold_expires_at <= $4, false))
           ORDER BY 1, 2`,
         [subjectIds, new Date(from), new Date(to), clock()],
-      );
+      ));
       return rows.map((r) => ({ subjectId: r.subjectId, start: r.start.getTime(), end: r.end.getTime() }));
     },
   };

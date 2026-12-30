@@ -1,0 +1,23 @@
+{
+  "name": "@slate/web",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "next dev -p 5200 -H localhost", "build": "next build", "start": "next start -p 5200 -H localhost" },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "6.0.2",
+    "@fontsource-variable/figtree": "6.0.0",
+    "@phosphor-icons/react": "2.1.10",
+    "@slate/domain": "workspace:*",
+    "@slate/ui": "workspace:*",
+    "next": "16.5.3",
+    "qrcode.react": "4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "tailwindcss": "4.3.5"
+  }
+}

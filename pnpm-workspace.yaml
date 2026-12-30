@@ -1,3 +1,7 @@
 packages:
+  - apps/*
   - packages/*
   - spikes/*
+allowBuilds:
+  # Comes with drizzle-kit and Vite. Its platform package works without the install script.
+  esbuild: false

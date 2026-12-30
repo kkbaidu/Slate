@@ -1,0 +1,23 @@
+{
+  "name": "@slate/api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/app.ts",
+    "./server": "./src/server.ts",
+    "./accounts": "./src/accounts.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.2.0",
+    "@slate/db": "workspace:*",
+    "@slate/domain": "workspace:*",
+    "better-auth": "1.7.32",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.6",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

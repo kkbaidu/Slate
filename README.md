@@ -1,7 +1,8 @@
 # Slate (working name)
 
-Booking and scheduling for salons and barbershops in Ghana. **Phase 0 only:** two risk spikes.
-There is no app, sign-in, payment or messaging yet.
+Booking and scheduling for salons and barbershops in Ghana. **Phase 1, the foundation:** database,
+security rules, sign-in, booking engine, shared components and CI. There are no booking pages,
+payments or messages yet.
 
 - Plan: [docs/01-booking-planning-and-architecture.md](docs/01-booking-planning-and-architecture.md)
 - Approved mock-ups: [docs/mockups/](docs/mockups/)
@@ -13,6 +14,28 @@ Node 24, pnpm and PostgreSQL 17 (Homebrew's `postgresql@17`).
 
 ```bash
 pnpm install
+```
+
+## Run it
+
+```bash
+pnpm dev
+```
+
+Then open http://localhost:5200. The component page is at `/components`. The database is a throwaway
+server in `.pg/`, reachable only from this machine.
+
+To sign in, make your own shop (you type your password; owners then set up an authenticator app):
+
+```bash
+pnpm owner:create
+```
+
+Or add a made-up shop with an owner, a front desk and a barber. Their logins go to
+`.pg/sample-logins.txt`:
+
+```bash
+pnpm sample
 ```
 
 ## Demos
@@ -42,6 +65,14 @@ pnpm demo --host
 ```bash
 pnpm test
 ```
+
+The app in a phone-sized browser, built as it would ship:
+
+```bash
+pnpm test:web
+```
+
+The diary spike:
 
 ```bash
 pnpm test:diary
