@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Slate diary spike</title>
+</head>
+<body>
+  <main class="work">
+    <header class="work-head">
+      <h1 id="title"></h1>
+      <span class="steps">
+        <button type="button" class="icon" data-step="-1" aria-label="Previous day"><i class="ph-bold ph-caret-left" aria-hidden="true"></i></button>
+        <button type="button" class="icon" data-step="1" aria-label="Next day"><i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>
+      </span>
+      <a class="btn" id="load" href="?full=1"></a>
+    </header>
+    <div class="stats" id="stats"></div>
+    <div class="who" id="who"></div>
+    <div class="board card"><div id="calendar"></div></div>
+    <p class="sample">Spike with sample data. Nothing is saved, sent or charged.</p>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

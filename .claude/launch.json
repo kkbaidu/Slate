@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "diary", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@slate/diary", "dev"], "port": 5199 }
+  ]
+}
