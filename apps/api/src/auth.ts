@@ -13,9 +13,11 @@ export interface AuthOptions {
   /** Only the command line that makes accounts turns this on. */
   allowSignUp?: boolean;
   rateLimit?: boolean;
+  /** Set only when a proxy of ours overwrites this header; anyone else could write what they like. */
+  ipHeader?: string;
 }
 
-export function makeAuth(pool: pg.Pool, { secret, origin, allowSignUp = false, rateLimit = true }: AuthOptions) {
+export function makeAuth(pool: pg.Pool, { secret, origin, allowSignUp = false, rateLimit = true, ipHeader }: AuthOptions) {
   if (secret.length < 32) throw new Error('The sign-in secret must be at least 32 characters.');
   return betterAuth({
     appName: 'Slate',
@@ -26,10 +28,10 @@ export function makeAuth(pool: pg.Pool, { secret, origin, allowSignUp = false, r
     emailAndPassword: { enabled: true, disableSignUp: !allowSignUp, autoSignIn: false, minPasswordLength: 12 },
     plugins: [twoFactor()],
     rateLimit: { enabled: rateLimit },
-    // Nothing sits in front of the API yet, so an address header is whatever the caller says it is.
-    // With none trusted everyone shares one limit. Name the proxy's header when hosting is chosen.
+    // With no proxy named, an address header is whatever the caller says it is, so none is trusted
+    // and everyone shares one limit.
     advanced: {
-      ipAddress: { ipAddressHeaders: [] },
+      ipAddress: { ipAddressHeaders: ipHeader ? [ipHeader] : [] },
       // Better Auth turns these off under a test runner unless told otherwise.
       // Set them so tests exercise what production does.
       disableOriginCheck: false,

@@ -1,0 +1,14 @@
+# Caddy gets and renews the HTTPS certificate by itself. update.sh puts the address in.
+SLATE_HOST {
+	header Strict-Transport-Security "max-age=31536000"
+	encode gzip
+	handle /api/* {
+		reverse_proxy 127.0.0.1:5201 {
+			# Overwrites whatever the caller sent, so sign-in limits can trust it.
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:5200
+	}
+}

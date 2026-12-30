@@ -151,6 +151,23 @@ describe('a rush on the public pages', () => {
   });
 });
 
+describe('sign-in behind our web server', () => {
+  it('counts wrong guesses for each address, so a stranger cannot shut everyone out', async () => {
+    const guarded = createApp({
+      auth: makeAuth(signIn, { secret: SECRET, origin: ORIGIN, ipHeader: 'x-real-ip' }), app, signIn, origin: ORIGIN,
+      storage: diskStorage(mkdtempSync(join(tmpdir(), 'slate-abuse-'))), notesKey: randomBytes(32),
+    });
+    const guess = async (from: string) => (await guarded.request(`${ORIGIN}/api/auth/sign-in/email`, {
+      method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-real-ip': from },
+      body: JSON.stringify({ email: 'owner@example.test', password: 'not-the-password' }),
+    })).status;
+    const stranger = [];
+    for (let i = 0; i < 6; i++) stranger.push(await guess('203.0.113.9'));
+    expect(stranger).toContain(429);
+    expect(await guess('198.51.100.4')).toBe(401);
+  });
+});
+
 describe('closed doors', () => {
   /** Every address the API answers on, other than the ones meant for anyone. */
   const open = /^\/api\/(public|webhooks|auth|photos)\//;

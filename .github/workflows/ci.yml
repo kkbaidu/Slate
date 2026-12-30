@@ -29,6 +29,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm restore:check
+      - run: pnpm hosted:check
       - run: pnpm --filter @slate/diary exec playwright install --with-deps chromium
       - run: pnpm test:web
       - run: pnpm test:diary

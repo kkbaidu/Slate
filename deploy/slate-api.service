@@ -1,0 +1,20 @@
+[Unit]
+Description=Slate API and background jobs
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=slate
+WorkingDirectory=/opt/slate
+EnvironmentFile=/etc/slate/env
+Environment=NODE_ENV=production API_PORT=5201 TRUSTED_IP_HEADER=x-real-ip UPLOADS_DIR=/var/lib/slate/uploads
+ExecStart=/usr/bin/node apps/api/src/main.ts
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/slate
+
+[Install]
+WantedBy=multi-user.target
